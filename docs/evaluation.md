@@ -39,12 +39,13 @@ So the rules do about as well on a recording they were not written for: they fin
 | Four methods with several traces | 10 to 18 | 5 to 10 | 3 to 7 | investigates |
 | Password guessing, then a sign-in | 12 | 3 | our own rule | investigates |
 | Four methods that leave one trace or none | 4 to 112 | 0 to 3 | 0 to 1 | cannot tell, or no sign |
-| APT29 day 1 | 196,081 | 76 | 17 | investigates |
+| APT29 day 1 | 196,081 | 76 | 16 | investigates |
 
 A single alert is common on healthy computers, because installers and updates do unusual things. So alerts count as a break-in only when three different strong ones fall within an hour, or when a rule that already looks at many lines speaks up.
 
 - **The price:** a real intruder who triggers only one alert gets "This log cannot tell", with the question who caused it. The app never says "you are safe".
 - The limit of three was chosen on these same recordings, so it still needs a test on others.
+
 **Real servers.** These public logs were tried last, with every rule finished. They showed two faults, now fixed, so they are no longer unseen.
 
 | Log | Lines | The app says |
@@ -55,6 +56,22 @@ A single alert is common on healthy computers, because installers and updates do
 | Apache error log and Windows update log (Loghub) | 4,000 | I cannot read this. Please send the access log |
 
 - The ordinary visitors of the web lab, more than 500 requests, raise no clue at all.
+
+## Do the sentences hold?
+
+Every "what happened" sentence of the two recorded cases was read by hand next to its log lines.
+
+| | First recording | After the fix |
+|---|---|---|
+| Web shop | 7 of 7 | 7 of 7 |
+| APT29 day 1 | 4 of 7 | 7 of 7 |
+
+- The three that failed: a Windows Defender setting blamed on the intruder, "read passwords" where
+  the log shows a try, and files called "sensitive". The second model had let all three pass.
+  Code now refuses such sentences.
+- "They bypassed User Account Control" rests on the known meaning of the registry change.
+- This is a small check by the author on the cases that the fix was made with. It shows that the
+  known faults are gone, not how often others occur in new cases.
 
 ## Matching evidence to known groups
 
