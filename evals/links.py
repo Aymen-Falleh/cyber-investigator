@@ -85,7 +85,10 @@ async def main() -> None:
         await asyncio.gather(*(one(url) for url in sorted(cited)))
         moved = {}
         for url in sorted(url for url in again if result[url] not in ("works", "refused")):
-            moved[url] = await archived(client, url)
+            copy = await archived(client, url)
+            # A site that does not answer may answer tomorrow. "Not found" is final.
+            if copy or result[url] in ("404", "410"):
+                moved[url] = copy
             await asyncio.sleep(1)
     out.write_text(json.dumps(result, indent=1, sort_keys=True), encoding="utf-8")
     if again:

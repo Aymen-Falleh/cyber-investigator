@@ -4,13 +4,16 @@ Measured results, including weak ones. More are added as parts are finished.
 
 ## Finding the attack in the log
 
-**Data:** the APT29 day 1 recording from [Security-Datasets](https://github.com/OTRF/Security-Datasets), a lab recreation: 196,081 events from 4 computers in 33 minutes. **Answers:** the steps in the [published plan](https://github.com/center-for-threat-informed-defense/adversary_emulation_library/tree/master/apt29) for the same attack.
+**Data:** two recordings of a staged APT29 attack from [Security-Datasets](https://github.com/OTRF/Security-Datasets). **Answers:** the steps in the [published plan](https://github.com/center-for-threat-informed-defense/adversary_emulation_library/tree/master/apt29). Rules were written while looking at day 1. **Day 2 was only opened for this test.**
 
-| Rules only | Result |
-|---|---|
-| Events flagged | 1,843 of 196,081 (0.9%) |
-| Planned techniques found | **12 of 29** (sub-techniques counted under their parent) |
-| Planned steps whose technique was found | 26 of 58 |
+| Rules only, `evals/recording.py` | Day 1 | Day 2 (unseen) |
+|---|---|---|
+| Events, computers' work and attack together | 196,081 | 587,286 |
+| Events flagged | 1,845 (0.9%) | 3,266 (0.6%) |
+| Planned techniques found | **12 of 29** | **6 of 16** |
+| Planned steps whose technique was found | 26 of 58 | 8 of 21 |
+
+So the rules do about as well on a recording they were not written for: they find around four in ten techniques.
 
 **Why it misses.** Most missed techniques are quiet ones: listing files, processes, users or network settings. Administrators do the same every day, so rules rightly stay silent.
 
@@ -19,8 +22,28 @@ Measured results, including weak ones. More are added as parts are finished.
 **Not measured yet:** how many more planned steps the families recover.
 
 **Read these numbers with care:**
-- This is one recording. Our own rule for the disguised file was written after looking at it, so day 2 and other recordings are needed for a fair test.
+- Both recordings come from the same staged attack. Other intruders may leave more or fewer traces.
+- Day 2 is larger than the 1 GB the app accepts, so this test raised that limit.
 - The published plan's technique labels are sometimes approximate, and it does not label everything. Techniques flagged beyond the plan are therefore not all false alarms: PsExec and the password-protected archive are real.
+
+## Not crying wolf
+
+**Data:** two healthy Windows computers from [evtx-baseline](https://github.com/NextronSystems/evtx-baseline), recorded while software was installed and used, and nine short recordings of single attack methods.
+
+| Recording | Events | Clues | Most different strong alerts within an hour | The app says |
+|---|---|---|---|---|
+| Healthy Windows 7 | 129,556 | 10 | 2 | This log cannot tell |
+| Healthy Windows Server 2022 | 240,768 | 1 | 1 | This log cannot tell |
+| Four methods with several traces | 10 to 18 | 5 to 10 | 3 to 7 | investigates |
+| Password guessing, then a sign-in | 12 | 3 | our own rule | investigates |
+| Four methods that leave one trace or none | 4 to 112 | 0 to 3 | 0 to 1 | cannot tell, or no sign |
+| APT29 day 1 | 196,081 | 76 | 17 | investigates |
+
+A single alert is common on healthy computers, because installers and updates do unusual things. So alerts count as a break-in only when three different strong ones fall within an hour, or when a rule that already looks at many lines speaks up.
+
+- **The price:** a real intruder who triggers only one alert gets "This log cannot tell", with the question who caused it. The app never says "you are safe".
+- The limit of three was chosen on these same recordings, so it still needs a test on others.
+- The ordinary visitors of the web lab, more than 500 requests, raise no clue at all.
 
 ## Matching evidence to known groups
 
