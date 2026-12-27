@@ -4,7 +4,7 @@ Rare techniques count for more than common ones such as PowerShell. The result i
 shortlist of groups the evidence *resembles*. It is not proof of who was responsible.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -21,6 +21,19 @@ class Match:
     score: float  # cosine similarity, 0 to 1
     shared: tuple[str, ...]  # rarest first
     unmatched: tuple[str, ...]  # seen in the evidence, not documented for this group
+
+
+# How far the best match must lead the second, as a ratio, before its name means something.
+# Measured on held-out reports, see docs/decisions/0005-when-to-name-a-group.md.
+CLEAR_LEAD, SLIGHT_LEAD = 1.5, 1.25
+MIN_EVIDENCE = 6  # the odds were measured with at least this many techniques
+
+
+def lead(matches: Sequence[Match]) -> float:
+    """1.0 means the two best groups match equally well, or there is too little to go on."""
+    if len(matches) < 2 or len(matches[0].shared) + len(matches[0].unmatched) < MIN_EVIDENCE:
+        return 1.0
+    return matches[0].score / max(matches[1].score, 1e-9)
 
 
 class GroupRanker:

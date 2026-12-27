@@ -1,0 +1,124 @@
+"""Everything the investigator may cite, and the check that its claims really hold.
+
+The model writes sentences and lists proof ids. It never writes a link: links come only from
+sources stored here. A claim is dropped when its proof is missing, or when it names a group,
+tool, technique or vulnerability that its proof does not mention.
+"""
+
+import re
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+from cyberinv.investigate.case import Case
+from cyberinv.investigate.story import Claim, SourceFound
+
+MAX_PROCESSES = 60
+IDS = re.compile(r"\b(?:T\d{4}(?:\.\d{3})?|[GSM]\d{4}|CVE-\d{4}-\d{4,}|CWE-\d+|CAPEC-\d+)\b")
+LINK = re.compile(r"https?://|www\.|\]\(", re.I)
+BLAME = re.compile(
+    r"\b(?:was|were|is|are)\s+"
+    r"(?:(?:done|carried out|performed|conducted|committed|launched)\s+)?by\b"
+    r"|\b(?:attacker|attackers|culprit|hackers?)\s+(?:is|are|was|were)\b"
+    r"|\b(?:attribut\w+|responsible)\b",
+    re.I,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Exhibit:
+    """A program start from the log that no rule flagged, or that shows the context."""
+
+    id: str
+    name: str
+    command: str
+    line: int
+    parent: str
+    flagged: bool
+
+
+@dataclass(slots=True)
+class Board:
+    case: Case
+    exhibits: dict[str, Exhibit] = field(default_factory=dict)
+    sources: dict[str, SourceFound] = field(default_factory=dict)
+    names: dict[str, str] = field(default_factory=dict)  # group or tool name -> id
+    facts: dict[str, set[str]] = field(default_factory=dict)  # source id -> ids it speaks about
+
+    def __post_init__(self) -> None:
+        numbers: dict[str, str] = {}
+        clean = self.case.redactor.text
+        members = [(f, p) for f in self.case.families for p in f.members]
+        for family, process in members[:MAX_PROCESSES]:
+            key = f"P{len(self.exhibits) + 1}"
+            numbers[process.id] = key
+            self.exhibits[key] = Exhibit(
+                key,
+                clean(process.name),
+                clean(process.command)[:240],
+                process.line,
+                numbers.get(process.parent, ""),
+                process.id in family.flagged,
+            )
+
+    def cite(self, title: str, url: str, about: set[str], quote: str = "") -> SourceFound:
+        """Store a page once, and remember which items it was cited for."""
+        for known in self.sources.values():
+            if known.url == url and known.quote == quote:
+                self.facts[known.id] |= about
+                return known
+        key = f"S{len(self.sources) + 1}"
+        host = urlsplit(url).hostname or ""
+        source = SourceFound(
+            id=key, title=title[:200], publisher=host.removeprefix("www."), url=url, quote=quote
+        )
+        self.sources[key] = source
+        self.facts[key] = set(about)
+        return source
+
+    def _covers(self, proof: str) -> tuple[set[str], str]:
+        """The ids and the text that one proof stands for."""
+        if clue := self.case.clue(proof):
+            ids = {*clue.techniques, clue.weakness} - {""}
+            return ids, f"{clue.title} {clue.sample} {clue.why}"
+        if exhibit := self.exhibits.get(proof):
+            return set(), f"{exhibit.name} {exhibit.command}"
+        source = self.sources[proof]
+        return self.facts[proof], f"{source.title} {source.quote}"
+
+    def exists(self, proof: str) -> bool:
+        return bool(self.case.clue(proof) or proof in self.exhibits or proof in self.sources)
+
+    def problem(self, claim: Claim) -> str | None:
+        """Why this claim must not be shown, or None when it holds."""
+        if not claim.proof:
+            return "no proof"
+        if missing := [p for p in claim.proof if not self.exists(p)]:
+            return f"unknown proof {missing[0]}"
+        if LINK.search(claim.text):
+            return "contains a link"
+        # Case matters: many tools share a name with an ordinary word, such as Net or Play.
+        named = {
+            key
+            for name, key in self.names.items()
+            if name in claim.text and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", claim.text)
+        }
+        groups = {key for key in named if key.startswith("G")}
+        if groups and BLAME.search(claim.text):
+            return "names a culprit"
+        covered: set[str] = set()
+        words = ""
+        for proof in claim.proof:
+            ids, said = self._covers(proof)
+            covered |= ids
+            words += f" {said.lower()}"
+        for key in named | set(IDS.findall(claim.text)):
+            parent = key.split(".")[0]
+            known_as = [name for name, item in self.names.items() if item == key]
+            if key in covered or parent in {c.split(".")[0] for c in covered if key == parent}:
+                continue
+            if key.lower() in words or any(name.lower() in words for name in known_as):
+                continue
+            return f"{key} is not in its proof"
+        if claim.section == "happened" and all(p.startswith("S") for p in claim.proof):
+            return "says what happened without a line from the log"
+        return None

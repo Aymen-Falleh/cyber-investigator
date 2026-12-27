@@ -12,6 +12,7 @@ from cyberinv.intake.events import Event
 
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 _IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])")
+_SID = re.compile(r"\bS-1-5-21(?:-\d+){3,4}\b")  # a Windows account number
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _HOME = re.compile(r"(?i)((?:[A-Z]:\\+Users\\+|/home/|/Users/))([^\\/\s\"']+)")
 _SECRETS = (
@@ -99,6 +100,7 @@ class Redactor:
     def text(self, value: str) -> str:
         for pattern in _SECRETS:
             value = pattern.sub(r"\1[SECRET]", value)
+        value = _SID.sub("[ACCOUNT]", value)
         value = _EMAIL.sub(lambda m: self._alias("EMAIL", m[0]), value)
         value = _HOME.sub(
             lambda m: m[0] if m[2].lower() in _PUBLIC_NAMES else m[1] + self._alias("USER", m[2]),

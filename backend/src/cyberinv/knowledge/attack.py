@@ -6,9 +6,13 @@ evaluation hide one report at a time.
 
 import gzip
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+CITATION = re.compile(r"\s*\(Citation: [^)]*\)")
+MARKUP = re.compile(r"\[([^\]]+)\]\((?:https?:)?[^)]*\)")
 
 KINDS = {
     "intrusion-set": "Group",
@@ -73,6 +77,12 @@ class Knowledge:
         return [node for node in self.nodes.values() if node.kind == kind]
 
 
+def plain(text: str) -> str:
+    """Drop citation marks, link addresses and code tags, and keep the words."""
+    text = MARKUP.sub(r"\1", CITATION.sub("", text))
+    return re.sub(r"</?code>", "", text).strip()
+
+
 def _sources(item: dict[str, Any]) -> tuple[Source, ...]:
     return tuple(
         Source(ref["source_name"], ref.get("description", ""), ref.get("url", ""))
@@ -119,7 +129,7 @@ def read_attack(path: Path) -> Knowledge:
             id=key,
             kind=kind,
             name=item["name"],
-            description=item.get("description", ""),
+            description=plain(item.get("description", "")),
             aliases=tuple(n for n in names if n != item["name"]),
             url=ref.get("url", ""),
         )
@@ -134,6 +144,6 @@ def read_attack(path: Path) -> Knowledge:
         elif item["type"] == "relationship" and (kind := EDGES.get(item["relationship_type"])):
             start, end = public.get(item["source_ref"]), public.get(item["target_ref"])
             if start and end:
-                text = item.get("description", "")
+                text = plain(item.get("description", ""))
                 knowledge.edges.append(Edge(start, kind, end, text, _sources(item)))
     return knowledge

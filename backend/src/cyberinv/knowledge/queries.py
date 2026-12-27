@@ -11,20 +11,33 @@ from neo4j import Driver, RoutingControl
 Row = dict[str, Any]
 
 DEFENCES = """
-UNWIND $techniques AS id
-MATCH (t:Technique {id: id})
+UNWIND range(0, size($techniques) - 1) AS place
+MATCH (t:Technique {id: $techniques[place]})
 OPTIONAL MATCH (t)-[:PART_OF]->(parent:Technique)
-WITH t, [t, parent] AS family
-UNWIND family AS target
-MATCH (m:Mitigation|Defence)-[r:MITIGATES|COUNTERS]->(target)
+UNWIND [t, parent] AS target
+MATCH (m:Mitigation)-[r:MITIGATES]->(target)
 // M1055 means "do not mitigate": it is a note, not a defence.
 WHERE m.id <> 'M1055'
-WITH m, t, r ORDER BY r.description DESC
-WITH m, t, head(collect(r)) AS r
+// Advice written for this exact step beats advice for its parent.
+WITH m, t, place, r, target ORDER BY place, target = t DESC
+WITH m, t, place, head(collect(r)) AS r ORDER BY place
 WITH m, collect({technique: t.id, name: t.name, how: r.description}) AS blocks
 RETURN m.id AS id, m.name AS name, m.kind AS kind, m.url AS url, m.description AS description,
        blocks, size(blocks) AS covers
 ORDER BY covers DESC, id LIMIT $limit
+"""
+
+# For steps ATT&CK has no defence for. The most specific defence comes first.
+GAP_DEFENCES = """
+UNWIND $techniques AS id
+MATCH (t:Technique {id: id})
+WHERE NOT EXISTS { (m:Mitigation)-[:MITIGATES]->(t) WHERE m.id <> 'M1055' }
+MATCH (d:Defence)-[r:COUNTERS]->(t)
+WITH t, d, r ORDER BY COUNT { (d)-[:COUNTERS]->() }, d.id
+WITH t, collect({id: d.id, name: d.name, url: d.url, how: r.description})[..2] AS found
+UNWIND found AS one
+RETURN one.id AS id, one.name AS name, 'Defence' AS kind, one.url AS url, one.how AS description,
+       [{technique: t.id, name: t.name, how: one.how}] AS blocks, 1 AS covers
 """
 
 REPAIR = """
@@ -77,7 +90,8 @@ class Graph:
 
     def best_defences(self, techniques: Sequence[str], limit: int = 8) -> list[Row]:
         """Defences that block the most of these steps, with how each one helps."""
-        return self._read(DEFENCES, techniques=list(techniques), limit=limit)
+        rows = self._read(DEFENCES, techniques=list(techniques), limit=limit)
+        return rows + self._read(GAP_DEFENCES, techniques=list(techniques))[: limit // 2]
 
     def repair(self, weaknesses: Sequence[str]) -> list[Row]:
         """What the weakness is, how it is attacked, and the published fixes."""

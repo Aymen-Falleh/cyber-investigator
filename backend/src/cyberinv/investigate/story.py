@@ -1,0 +1,103 @@
+"""The messages an investigation sends out, in order.
+
+The 3D scene, the recordings and the tests all read this one format. A message is sent only
+when something really happened, so the animation can never show made-up progress.
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, TypeAdapter
+
+Stage = Literal["clues", "theories", "checks", "challenge", "report"]
+Answer = Literal["yes", "probably", "no-sign", "not-enough"]
+Section = Literal["happened", "resembles", "next", "do"]
+Priority = Literal["now", "soon", "later"]
+
+
+class StageStarted(BaseModel):
+    type: Literal["stage"] = "stage"
+    stage: Stage
+
+
+class ClueFound(BaseModel):
+    type: Literal["clue"] = "clue"
+    id: str
+    title: str
+    weight: Literal["strong", "medium", "weak"]
+    lines: list[int]
+    count: int
+    sample: str
+    techniques: list[str]
+    host: str
+    at: str | None
+    why: str
+    process: str
+    author: str
+
+
+class SourceFound(BaseModel):
+    type: Literal["source"] = "source"
+    id: str
+    title: str
+    publisher: str
+    url: str
+    quote: str = ""
+
+
+class TheoryFormed(BaseModel):
+    type: Literal["theory"] = "theory"
+    id: str  # a group id such as G0016
+    name: str
+    score: float
+    shared: list[str]
+    unmatched: list[str]
+
+
+class CheckStarted(BaseModel):
+    type: Literal["check"] = "check"
+    number: int
+    tool: str
+    question: str  # why the investigator looks here, in plain words
+    about: list[str]  # ids of clues, techniques or groups the light should travel to
+
+
+class CheckFinished(BaseModel):
+    type: Literal["checked"] = "checked"
+    number: int
+    found: str
+    links: list[tuple[str, str]] = []  # pairs of ids that turned out to be connected
+    sources: list[str] = []
+
+
+class TheoryJudged(BaseModel):
+    type: Literal["judged"] = "judged"
+    id: str
+    verdict: Literal["fits", "unclear", "rejected"]
+    reason: str
+    supports: list[str]
+    contradicts: list[str]
+
+
+class Claim(BaseModel):
+    type: Literal["claim"] = "claim"
+    section: Section
+    text: str
+    proof: list[str]  # clue, process or source ids; never empty
+    priority: Priority | None = None
+
+
+class Finished(BaseModel):
+    type: Literal["finished"] = "finished"
+    answer: Answer
+    summary: str
+    unknown: list[str]
+    dropped: int  # claims removed because their proof did not hold
+    models: list[str]  # empty when no model was used
+    limits: list[str]
+
+
+Message = (
+    StageStarted | ClueFound | SourceFound | TheoryFormed | CheckStarted | CheckFinished
+    | TheoryJudged | Claim | Finished
+)  # fmt: skip
+MESSAGE: TypeAdapter[Message] = TypeAdapter(Annotated[Message, Field(discriminator="type")])

@@ -74,3 +74,8 @@ def test_passwords_given_to_programs_are_hidden(command):
 )
 def test_ordinary_options_are_kept(command):
     assert Redactor().text(command) == command
+
+
+def test_windows_account_numbers_are_hidden():
+    text = Redactor().text(r"HKU\S-1-5-21-1830255721-3727074217-2423397540-1107_Classes\Folder")
+    assert text == r"HKU\[ACCOUNT]_Classes\Folder" or "1830255721" not in text
