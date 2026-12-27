@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up key used to test that redaction removes AWS keys"
+regexTarget = "match"
+regexes = ['''AKIAABCDEFGHIJKLMNOP''']

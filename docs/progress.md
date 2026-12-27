@@ -10,7 +10,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - [ ] `git init`, private repo, MIT licence, `.gitignore`, `.env.example`; confirm `.env` is ignored
 - [ ] Folders: `backend/`, `frontend/`, `data/`, `evals/`, `demo/`, `docs/`; `Makefile`, Compose, health checks
 - [ ] CI with lint, types, backend tests, frontend tests and build as parallel jobs; secret scan
-- [ ] Check real Gemini and Groq limits and pick current models
+- [ ] Check real Gemini and Groq limits and pick current models (Groq measured; Gemini pending)
 - **Done when:** `docker compose up` shows a healthy page and CI is green
 
 ### 1. Prove the risky parts first

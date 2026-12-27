@@ -12,6 +12,7 @@ dependencies = [
   "neo4j",
   "langgraph",
   "pysigma",
+  "pyyaml",
   "networkx",
   "scipy",
   "onnxruntime",
@@ -53,5 +54,5 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["lxml.*", "scipy.*", "networkx.*"]
+module = ["lxml.*", "scipy.*", "yaml.*", "networkx.*"]
 ignore_missing_imports = true
