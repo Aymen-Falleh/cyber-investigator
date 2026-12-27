@@ -45,6 +45,22 @@ class Scene(BaseModel):
     programs: list[Program]
 
 
+type Phase = Literal["contain", "remove", "reset", "strengthen"]
+
+
+class Remedy(BaseModel):
+    """One official countermeasure with its steps, shown as a card in the repair plan."""
+
+    type: Literal["remedy"] = "remedy"
+    source: str
+    name: str
+    outcome: str
+    steps: list[str]
+    risk: str
+    blocks: list[str]
+    phase: Phase
+
+
 class Failed(BaseModel):
     type: Literal["failed"] = "failed"
     reason: str
@@ -135,7 +151,7 @@ class Finished(BaseModel):
 
 
 Message = (
-    Reading | Scene | Failed
+    Reading | Scene | Failed | Remedy
     | StageStarted | ClueFound | SourceFound | TheoryFormed | CheckStarted | CheckFinished
     | TheoryJudged | Claim | Finished
 )  # fmt: skip

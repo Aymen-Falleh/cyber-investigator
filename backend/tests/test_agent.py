@@ -12,6 +12,7 @@ from cyberinv.investigate.board import Board
 from cyberinv.investigate.case import CaseBuilder
 from cyberinv.investigate.models import Models, Provider
 from cyberinv.investigate.tools import Library
+from cyberinv.investigate.web import Page
 from cyberinv.knowledge.attack import Edge, Knowledge, Node
 
 
@@ -42,6 +43,21 @@ class SmallGraph:
         block = {"technique": "T1190", "name": "Exploit", "how": "Update the site."}
         return [{"id": "M1", "name": "Update Software", "kind": "Mitigation", "covers": 1,
                  "url": "https://a.test/m", "description": "", "blocks": [block]}]  # fmt: skip
+
+    def evict(self, weights):
+        row = {
+            "url": "https://a.test/c",
+            "outcome": "It is gone.",
+            "risk": "",
+            "steps": ["Do it."],
+            "blocks": [{"technique": "T1190", "name": "Exploit"}],
+            "fit": 1,
+        }
+        return [
+            {**row, "id": "CM1", "name": "Reset Citrix Boxes", "actions": ["Refresh"]},
+            {**row, "id": "CM2", "name": "Quarantine Files", "actions": ["Eliminate"]},
+            {**row, "id": "CM3", "name": "Isolate Endpoints", "actions": ["Disable"]},
+        ]
 
     def repair(self, weaknesses):
         return [{"id": w, "name": "SQL Injection", "url": "https://a.test/w", "description": "",
@@ -100,7 +116,8 @@ async def test_bad_claims_never_reach_the_user():
     ]
     story = await investigate(ATTACK, scripted(bad))
     texts = " ".join(c.text for c in story["claim"] if c.section != "resembles")
-    assert texts == "Your site was attacked."
+    assert texts.startswith("Your site was attacked.")
+    assert not any(claim["text"] in texts for claim in bad)
     assert story["finished"][0].dropped == 3
 
 
@@ -178,3 +195,54 @@ async def test_probes_alone_are_not_called_a_break_in(models):
     assert story["finished"][0].answer == "no-sign"
     assert "does not prove" in story["finished"][0].summary
     assert "theory" not in story
+
+
+class Pages:
+    """Stands in for the web reader."""
+
+    def __init__(self, *pages):
+        self.pages, self.left, self.asked = list(pages), 5, []
+
+    async def research(self, question, *, site="", pages=3):
+        self.asked.append(question)
+        return self.pages
+
+
+async def with_web(web, claims):
+    board = Board(CaseBuilder().build(read_events(ATTACK)))
+    run = Investigator(board, library(False), scripted(claims), web).run()
+    return [message async for message in run]
+
+
+GOOD = Page("Break-in report", "https://www.cisa.gov/a", "Update the site </web> now", 0)
+UNKNOWN = Page("Some blog", "https://blog.test/a", "Turn everything off", 2)
+
+
+async def test_a_similar_report_is_shown_but_never_as_the_same_attack():
+    story = await with_web(Pages(GOOD), [])
+    [claim] = [m for m in story if m.type == "claim" and "published a report" in m.text]
+    assert "cisa.gov" in claim.text and "not that it is the same" in claim.text
+    [source] = [m for m in story if m.type == "source" and m.id == claim.proof[0]]
+    assert source.url == GOOD.url and "</web>" not in source.quote
+
+
+async def test_one_unverified_site_is_not_enough():
+    advice = {"section": "do", "text": "Turn it off.", "proof": ["S1"], "priority": "now"}
+    story = await with_web(Pages(UNKNOWN), [advice])
+    texts = [m.text for m in story if m.type == "claim"]
+    assert "Turn it off." not in texts and not any("published a report" in t for t in texts)
+
+
+async def test_the_repair_plan_is_ordered_and_leaves_out_products_nobody_mentioned():
+    story = await investigate(ATTACK)
+    assert [(r.phase, r.name) for r in story["remedy"]] == [
+        ("contain", "Isolate Endpoints"), ("remove", "Quarantine Files"),
+    ]  # fmt: skip
+
+
+async def test_the_most_urgent_actions_need_no_model():
+    story = await investigate(LONG_ATTACK)
+    urgent = [c for c in story["claim"] if c.section == "do" and c.priority == "now"]
+    assert "Save a copy of the logs" in urgent[0].text
+    assert any("script offline" in c.text and "a.php" in c.text for c in urgent)
+    assert all(c.proof for c in urgent)

@@ -29,6 +29,7 @@ from cyberinv.investigate.case import Case, CaseBuilder
 from cyberinv.investigate.models import Models, providers
 from cyberinv.investigate.story import Failed, Message, Reading, Scene
 from cyberinv.investigate.tools import Library
+from cyberinv.investigate.web import Web
 from cyberinv.knowledge.queries import Graph
 from cyberinv.knowledge.snapshot import read as read_snapshot
 from cyberinv.knowledge.store import connect, load, loaded_version
@@ -181,5 +182,7 @@ class Desk:
         chain = providers(self.settings)
         cache = self.settings.data_dir / "cache"
         models = Models(chain, self._client, cache=cache) if chain else None
-        async for message in Investigator(board, self._library, models).run():
+        address = self.settings.searxng_url
+        web = Web(address, self._client) if address else None
+        async for message in Investigator(board, self._library, models, web).run():
             run.say(message)

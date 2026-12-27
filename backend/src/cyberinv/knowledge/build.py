@@ -1,14 +1,17 @@
 """Build the knowledge file from the downloaded sources.
 
 Run: python -m cyberinv.knowledge.build SOURCE_DIR OUT_DIR
-SOURCE_DIR holds: attack.json.gz, kev.json, cwe.zip, capec.xml, d3fend.json, sigma.zip
+SOURCE_DIR holds: attack.json.gz, kev.json, cwe.zip, capec.xml, d3fend.json, coun7er.json,
+sigma.zip
 """
 
+import hashlib
 import sys
 import zipfile
 from pathlib import Path
 
 from cyberinv.knowledge.attack import read_attack
+from cyberinv.knowledge.coun7er import read_coun7er
 from cyberinv.knowledge.d3fend import read_d3fend
 from cyberinv.knowledge.snapshot import save
 from cyberinv.knowledge.weaknesses import merge, read_capec, read_cwe, read_kev
@@ -39,7 +42,12 @@ def main() -> None:
         read_cwe(sources / "cwe.zip"),
         read_capec(sources / "capec.xml"),
         read_d3fend(sources / "d3fend.json"),
+        read_coun7er(sources / "coun7er.json"),
     )
+    # The fingerprint makes every install reload when anything in the content changed.
+    content = repr((sorted(knowledge.nodes.items()), knowledge.edges)).encode()
+    versions = [v for v in knowledge.version.split(", ") if v]
+    knowledge.version = " ".join([*versions, hashlib.sha256(content).hexdigest()[:8]])
     save(knowledge, out / "knowledge.json.gz")
     print(f"{len(knowledge.nodes)} items, {len(knowledge.edges)} links, {knowledge.version}")
     print(f"{windows_rules(sources / 'sigma.zip', out / 'sigma-windows.zip')} rule files")

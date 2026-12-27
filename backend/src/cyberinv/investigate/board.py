@@ -31,6 +31,7 @@ class Board:
     sources: dict[str, SourceFound] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)  # group or tool name -> id
     facts: dict[str, set[str]] = field(default_factory=dict)  # source id -> ids it speaks about
+    unverified: set[str] = field(default_factory=set)  # sources from sites nobody vouches for
 
     def __post_init__(self) -> None:
         numbers: dict[str, str] = {}
@@ -95,6 +96,9 @@ class Board:
             return "no proof"
         if missing := [p for p in claim.proof if not self.exists(p)]:
             return f"unknown proof {missing[0]}"
+        doubtful = {self.sources[p].publisher for p in claim.proof if p in self.unverified}
+        if len(doubtful) == 1 and all(p in self.unverified for p in claim.proof):
+            return "only one unverified site says this"
         if LINK.search(claim.text):
             return "contains a link"
         # Case matters: many tools share a name with an ordinary word, such as Net or Play.

@@ -54,6 +54,23 @@ RETURN w.id AS id, w.name AS name, w.url AS url, w.description AS description, w
        attacks, collect(v {.id, .name, .url, .known_exploited_since})[..3] AS exploited
 """
 
+# Official steps to remove an intruder. A match with the exact step counts far more than one
+# with its parent, and advice that fits nearly any attack counts less.
+EVICT = """
+UNWIND keys($weights) AS id
+MATCH (t:Technique {id: id})
+OPTIONAL MATCH (t)-[:PART_OF]->(parent:Technique)
+UNWIND [[t, 1.0], [parent, 0.2]] AS pair
+WITH t, pair[0] AS target, pair[1] AS part
+MATCH (c:Countermeasure)-[:EVICTS]->(target)
+WITH c, t, max(part) AS part ORDER BY part DESC, t.id
+WITH c, collect({technique: t.id, name: t.name}) AS blocks, sum(part * $weights[t.id]) AS found
+RETURN c.id AS id, c.name AS name, c.url AS url, c.description AS outcome, c.risk AS risk,
+       c.steps AS steps, c.actions AS actions, blocks,
+       found / sqrt(3.0 + COUNT { (c)-[:EVICTS]->() }) AS fit
+ORDER BY fit DESC, id
+"""
+
 # How a group connects to the evidence: directly, or through software it is known to use.
 PATHS = """
 MATCH (g:Group {id: $group})
@@ -92,6 +109,10 @@ class Graph:
         """Defences that block the most of these steps, with how each one helps."""
         rows = self._read(DEFENCES, techniques=list(techniques), limit=limit)
         return rows + self._read(GAP_DEFENCES, techniques=list(techniques))[: limit // 2]
+
+    def evict(self, weights: dict[str, float]) -> list[Row]:
+        """Countermeasures by CISA for these steps, best fit first."""
+        return self._read(EVICT, weights=weights)
 
     def repair(self, weaknesses: Sequence[str]) -> list[Row]:
         """What the weakness is, how it is attacked, and the published fixes."""
