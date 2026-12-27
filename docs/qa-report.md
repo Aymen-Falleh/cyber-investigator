@@ -14,6 +14,7 @@ Fixed unless the last section says otherwise.
 | Developer without keys | Full case with rules and graph only |
 | One provider down | Full case with Groq alone |
 | Trying to break it | Zip bomb, nested and damaged archives, wrong files, endless lines, hidden instructions in the log and in web pages, refresh during a case, database and search stopped |
+| Real public logs | Web, SSH and Linux logs from servers that the app had never seen |
 | Repairs | The lab shop attacked again with the repairs on: every attack failed |
 | Accessibility | axe-core on ten states, keyboard, reduced motion, phone and laptop sizes |
 | Two outside reviews | One of the page (17 faults), one of the engine (20 faults), by readers who had not written the code |
@@ -38,6 +39,8 @@ Fixed unless the last section says otherwise.
 
 ## Smaller ones
 
+- Failed sign-ins on older Linux systems were not read, so an attacked server got "no sign" without the attempts.
+- Asking again and again for one missing file was called a search for hidden pages.
 - A damaged archive caused an internal error and left the log on disk.
 - A log line of thousands of digits stopped the reader. Endless lines were slow.
 - A wrong database password was tried forever instead of reported.

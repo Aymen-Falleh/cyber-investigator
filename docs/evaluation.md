@@ -45,6 +45,15 @@ A single alert is common on healthy computers, because installers and updates do
 
 - **The price:** a real intruder who triggers only one alert gets "This log cannot tell", with the question who caused it. The app never says "you are safe".
 - The limit of three was chosen on these same recordings, so it still needs a test on others.
+**Real servers.** These public logs were tried last, with every rule finished. They showed two faults, now fixed, so they are no longer unseen.
+
+| Log | Lines | The app says |
+|---|---|---|
+| Two real web servers ([Elastic examples](https://github.com/elastic/examples/tree/master/Common%20Data%20Formats)) | 61,462 | No sign, and no clue |
+| An SSH server under attack ([Loghub](https://github.com/logpai/loghub)) | 2,000 | Six addresses guessed passwords, no sign it worked |
+| An old Linux server under attack (Loghub) | 2,000 | 27 addresses guessed passwords, no sign it worked. At first it could not read these lines |
+| Apache error log and Windows update log (Loghub) | 4,000 | I cannot read this. Please send the access log |
+
 - The ordinary visitors of the web lab, more than 500 requests, raise no clue at all.
 
 ## Matching evidence to known groups
