@@ -1,0 +1,25 @@
+title: Program Started From A File With A Reversed Name
+id: 5f0c1c52-6d0e-4a53-9a0b-0c8b5a7e2d11
+status: experimental
+description: >
+  A hidden character makes part of a file name display backwards, so a program such as "rcs.doc"
+  looks like a document. Some log exporters garble that character, so both forms are matched.
+references:
+  - https://attack.mitre.org/techniques/T1036/002/
+author: CyberInvestigator
+date: 2026-12-27
+tags:
+  - attack.t1036.002
+  - attack.t1204.002
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains:
+      - "\u202E"
+      - "\u00E2\u20AC\u00AE"
+  condition: selection
+falsepositives:
+  - File names written in right-to-left languages
+level: high
