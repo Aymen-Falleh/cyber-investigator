@@ -1,0 +1,27 @@
+# Evaluation
+
+Measured results, including weak ones. More are added as parts are finished.
+
+## Finding the attack in the log
+
+**Data:** the APT29 day 1 recording from [Security-Datasets](https://github.com/OTRF/Security-Datasets), a lab recreation: 196,081 events from 4 computers in 33 minutes. **Answers:** the steps in the [published plan](https://github.com/center-for-threat-informed-defense/adversary_emulation_library/tree/master/apt29) for the same attack.
+
+| Rules only | Result |
+|---|---|
+| Events flagged | 1,843 of 196,081 (0.9%) |
+| Planned techniques found | **12 of 29** (sub-techniques counted under their parent) |
+| Planned steps whose technique was found | 26 of 58 |
+
+**Why it misses.** Most missed techniques are quiet ones: listing files, processes, users or network settings. Administrators do the same every day, so rules rightly stay silent.
+
+**What follows from it.** Lowering the bar would flood the user with false alarms. Instead, `detect/processes.py` follows which program started which. Starting from the disguised file, it links 34 programs into one family, including hidden shells, the administrator bypass, file wiping and PsExec. A second family on another computer holds the archive step. Microsoft's own Azure agent, wrongly flagged by a rule, falls into a separate family.
+
+**Not measured yet:** how many more planned steps the families recover.
+
+**Read these numbers with care:**
+- This is one recording. Our own rule for the disguised file was written after looking at it, so day 2 and other recordings are needed for a fair test.
+- The published plan's technique labels are sometimes approximate, and it does not label everything. Techniques flagged beyond the plan are therefore not all false alarms: PsExec and the password-protected archive are real.
+
+## Matching evidence to known groups
+
+On 203 held-out test reports, the right group is first 32.5% of the time and in the top five 53.7%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).

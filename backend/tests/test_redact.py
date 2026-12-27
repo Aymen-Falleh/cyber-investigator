@@ -1,3 +1,5 @@
+import pytest
+
 from cyberinv.intake.events import Event
 from cyberinv.intake.redact import Redactor
 
@@ -49,3 +51,26 @@ def test_one_computer_has_one_alias_and_the_domain_is_hidden():
     r.learn(Event(2, "windows", host="PC2.corp.example", user="NT AUTHORITY\\SYSTEM"))
     assert r.text("PC1 pc1.corp.example PC2") == "HOST-1 HOST-1 HOST-2"
     assert r.text(r"CORP\ann and NT AUTHORITY\SYSTEM") == r"DOMAIN-1\USER-1 and NT AUTHORITY\SYSTEM"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        r'"C:\\t\\PsExec64.exe" -accepteula \\\\PC2 -u corp\\ann -p S3cretWord! -i 5 a.exe',
+        r'"C:\\Temp\\Rar.exe" a -hpS3cretWord! C:\\a.zip C:\\b',
+        "net user joe S3cretWord! /add",
+        "curl -u joe:S3cretWord! https://x.example",
+        'ConvertTo-SecureString -String "S3cretWord!" -Force -AsPlainText',
+        "postgres://app:S3cretWord!@db:5432/shop",
+    ],
+)
+def test_passwords_given_to_programs_are_hidden(command):
+    out = Redactor().text(command)
+    assert "S3cretWord" not in out and "[SECRET]" in out
+
+
+@pytest.mark.parametrize(
+    "command", ["net user joe /delete", "mkdir -p /srv/app", "docker run -p 80:80 web"]
+)
+def test_ordinary_options_are_kept(command):
+    assert Redactor().text(command) == command
