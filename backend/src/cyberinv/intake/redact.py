@@ -22,6 +22,17 @@ _SECRETS = (
         r"(?i)(\b[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|session(?:id)?|cookie)\b"
         r"[\"']?\s*[:=]\s*[\"']?)([^\s\"'&,;]+)"
     ),
+    # Passwords given as program options: psexec -p, net use /user, rar -hp, mysql -p, curl -u
+    re.compile(
+        r"(?i)(\b(?:psexec(?:64)?|sshpass|plink|pscp|winexe)\b.*?\s-p[w]?\s*)(\"[^\"]+\"|\S+)"
+    ),
+    re.compile(r"(?i)(\b(?:rar|7z|7za|mysql|mysqldump)(?:\.exe)?\b.*?\s-h?p)(\"[^\"]+\"|[^\s\"]+)"),
+    re.compile(r"(?i)(\bnet1?(?:\.exe)?\"?\s+user\s+\S+\s+)(?!/)(\S+)"),
+    re.compile(r"(?i)(\bcurl\b.*?\s(?:-u|--user)\s*\S+?:)(\S+)"),
+    re.compile(
+        r"(?i)(-AsPlainText\s+(?:-Force\s+)?|ConvertTo-SecureString\s+(?:-String\s+)?)(\"[^\"]+\"|'[^']+')"
+    ),
+    re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)([^\s/@]+)(?=@)"),
     re.compile(r"()(\beyJ[\w-]{10,}\.[\w-]+\.[\w-]*)"),
     re.compile(r"()(\bAKIA[0-9A-Z]{16}\b)"),
 )
