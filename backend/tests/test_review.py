@@ -88,6 +88,21 @@ async def test_a_refused_key_is_not_tried_again_for_every_question():
         await models(lambda _: httpx.Response(401)).ask(Say, "s", "q")
 
 
+async def test_a_short_rest_is_waited_for_but_a_long_one_is_not():
+    waits = iter(["0.3"])
+
+    def handler(_):
+        wait = next(waits, None)
+        return httpx.Response(429, headers={"retry-after": wait}) if wait else gemini(_)
+
+    hurried = models(handler, patience=0.1)
+    assert (await hurried.ask_patiently(Say, "s", "q")).text == "hi"
+    gone = models(lambda _: httpx.Response(429, headers={"retry-after": "9000"}))
+    with pytest.raises(ModelsUnavailable):
+        await gone.ask_patiently(Say, "s", "q")
+    assert gone.calls == 1
+
+
 def test_huge_numbers_do_not_stop_the_reader():
     assert not rules([hit("/?id=" + "1" * 5000)])
     event = parse_line('{"a": ' + "1" * 5000 + "}", 1)

@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import time
 from collections.abc import Sequence
 from contextlib import suppress
@@ -27,6 +28,7 @@ GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{model}:genera
 GROQ = "https://api.groq.com/openai/v1/chat/completions"
 LONGEST_WAIT = 20.0  # seconds; a longer wait means the quota is gone, so move on
 MAX_OUTPUT = 4000
+A_MINUTE = 65.0  # free limits are counted per minute, so a model is back after this
 REFUSED = {401: 3600, 403: 3600, 404: 3600}  # seconds without this model, by its reply
 
 
@@ -144,6 +146,23 @@ class Models:
                         _keep(stored, saved)
                     return result
         raise ModelsUnavailable
+
+    async def ask_patiently(
+        self, answer: type[Answer], system: str, question: str, *, other: bool = False
+    ) -> Answer:
+        """Wait once for a model that is only resting for a moment, instead of giving up."""
+        try:
+            return await self.ask(answer, system, question, other=other)
+        except BudgetSpent:
+            raise
+        except ModelsUnavailable:
+            now = time.monotonic()
+            rests = [self.resting[p.model] - now for p in self.chain if p.model in self.resting]
+            wait = max(0.0, min(rests, default=math.inf))
+            if wait > A_MINUTE:
+                raise
+            await asyncio.sleep(wait + 0.1)
+            return await self.ask(answer, system, question, other=other)
 
     def _stored(
         self, chain: list[Provider], system: str, question: str, schema: dict[str, Any]

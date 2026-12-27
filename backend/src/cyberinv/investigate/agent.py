@@ -525,7 +525,8 @@ class Investigator:
             f"{n}. {c.text}\n{self._proof_text(c)}" for n, c in enumerate(facts, start=1)
         )
         try:
-            reply = await self.models.ask(
+            # A report that nobody checked is worse than one that comes a minute later.
+            reply = await self.models.ask_patiently(
                 Readings, READER, f"Judge every sentence by number.\n\n{listed}", other=True
             )
         except ModelsUnavailable:
