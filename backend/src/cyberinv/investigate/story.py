@@ -14,6 +14,42 @@ Section = Literal["happened", "resembles", "next", "do"]
 Priority = Literal["now", "soon", "later"]
 
 
+class Reading(BaseModel):
+    """Real progress while the log is being read."""
+
+    type: Literal["reading"] = "reading"
+    events: int
+
+
+class Program(BaseModel):
+    id: str
+    name: str
+    command: str
+    line: int
+    parent: str
+    host: int
+    at: float  # place in time, 0 to 1
+    flagged: bool
+
+
+class Scene(BaseModel):
+    """What the map needs before the story starts. The lights themselves are a separate file."""
+
+    type: Literal["scene"] = "scene"
+    title: str
+    events: int
+    flagged: int
+    start: str | None
+    end: str | None
+    hosts: list[str]
+    programs: list[Program]
+
+
+class Failed(BaseModel):
+    type: Literal["failed"] = "failed"
+    reason: str
+
+
 class StageStarted(BaseModel):
     type: Literal["stage"] = "stage"
     stage: Stage
@@ -99,7 +135,8 @@ class Finished(BaseModel):
 
 
 Message = (
-    StageStarted | ClueFound | SourceFound | TheoryFormed | CheckStarted | CheckFinished
+    Reading | Scene | Failed
+    | StageStarted | ClueFound | SourceFound | TheoryFormed | CheckStarted | CheckFinished
     | TheoryJudged | Claim | Finished
 )  # fmt: skip
 MESSAGE: TypeAdapter[Message] = TypeAdapter(Annotated[Message, Field(discriminator="type")])

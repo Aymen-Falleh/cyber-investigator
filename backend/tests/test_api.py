@@ -1,0 +1,111 @@
+"""Send a log over HTTP and read the whole investigation back."""
+
+import gzip
+import io
+import json
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+from test_agent import ATTACK, library
+
+from cyberinv.config import get_settings
+from cyberinv.desk import Desk
+from cyberinv.detect.sigma import SigmaDetector, own_rules
+from cyberinv.intake import files
+from cyberinv.main import app
+
+LOG = "\n".join(ATTACK).encode()
+
+
+@pytest.fixture
+def client(monkeypatch):
+    async def prepare(self):
+        self._library, self._sigma, self.ready = library(False), SigmaDetector(own_rules()), True
+
+    monkeypatch.setattr(Desk, "_prepare", prepare)
+    for name in ("GEMINI_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.setenv(name, "")
+    get_settings.cache_clear()
+    with TestClient(app) as client:
+        yield client
+    get_settings.cache_clear()
+
+
+def send(client, content, name="access.log", **options):
+    return client.post("/api/cases", files={"file": (name, content)}, **options)
+
+
+def follow(client, case, **options):
+    text = client.get(f"/api/cases/{case}/events", **options).text
+    data = [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
+    return [json.loads(item) for item in data if item != '"end"']
+
+
+def test_a_log_becomes_a_finished_case(client):
+    reply = send(client, LOG)
+    assert reply.status_code == 201 and reply.json()["kind"] == "web"
+    story = follow(client, reply.json()["id"])
+    assert story[0]["type"] == "scene" and story[0]["events"] == 1
+    assert story[-1]["type"] == "finished"
+    lights = client.get(f"/api/cases/{reply.json()['id']}/points").content
+    assert len(lights) == 4 and lights[1] == 2  # one event, marked as serious
+
+
+def test_a_reloaded_page_continues_where_it_stopped(client):
+    case = send(client, LOG).json()["id"]
+    whole = follow(client, case)
+    assert follow(client, case, headers={"Last-Event-ID": "2"}) == whole[3:]
+
+
+def zipped(**inside):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in inside.items():
+            archive.writestr(name, content)
+    return data.getvalue()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        gzip.compress(LOG),
+        zipped(log=LOG),
+        "\ufeff".encode("utf-16-le") + LOG.decode().encode("utf-16-le"),
+    ],
+)
+def test_packed_and_powershell_files_are_read(client, content):
+    reply = send(client, content)
+    assert reply.status_code == 201 and reply.json()["kind"] == "web"
+
+
+@pytest.mark.parametrize(
+    ("content", "says"),
+    [
+        (b"", "empty"),
+        (b"\x89PNG\x00\x00\x00\x00rest", "does not look like a log"),
+        (b"ElfFile\x00rest", "evtx"),
+        (zipped(a="1", b="2"), "exactly one"),
+        (gzip.compress(LOG)[:20], "damaged"),
+    ],
+)
+def test_wrong_files_get_a_useful_answer(client, content, says):
+    reply = send(client, content)
+    assert reply.status_code == 422 and says in reply.json()["detail"]
+
+
+def test_a_small_file_cannot_unpack_into_a_huge_one(client, monkeypatch):
+    monkeypatch.setattr(files, "MAX_UNPACKED", 50_000)
+    reply = send(client, gzip.compress(b"\n".join([LOG] * 2000)))
+    assert reply.status_code == 201  # the first lines look fine
+    [last] = [m for m in follow(client, reply.json()["id"]) if m["type"] != "reading"]
+    assert last["type"] == "failed" and "larger than 1 GB" in last["reason"]
+
+
+def test_other_websites_cannot_use_the_app(client):
+    assert send(client, LOG, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+
+
+def test_an_unknown_case_is_a_clear_404(client):
+    reply = client.get("/api/cases/nope/events")
+    assert reply.status_code == 404 and "no longer open" in reply.json()["detail"]

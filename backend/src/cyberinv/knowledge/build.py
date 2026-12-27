@@ -1,0 +1,49 @@
+"""Build the knowledge file from the downloaded sources.
+
+Run: python -m cyberinv.knowledge.build SOURCE_DIR OUT_DIR
+SOURCE_DIR holds: attack.json.gz, kev.json, cwe.zip, capec.xml, d3fend.json, sigma.zip
+"""
+
+import sys
+import zipfile
+from pathlib import Path
+
+from cyberinv.knowledge.attack import read_attack
+from cyberinv.knowledge.d3fend import read_d3fend
+from cyberinv.knowledge.snapshot import save
+from cyberinv.knowledge.weaknesses import merge, read_capec, read_cwe, read_kev
+
+
+def windows_rules(source: Path, target: Path) -> int:
+    """Keep only the rules this project can run, unchanged, with their licence."""
+    with (
+        zipfile.ZipFile(source) as every,
+        zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as few,
+    ):
+        names = [
+            name
+            for name in sorted(every.namelist())
+            if (name.endswith(".yml") and "/windows/" in name) or "LICENSE" in name
+        ]
+        for name in names:
+            few.writestr(zipfile.ZipInfo(name), every.read(name), zipfile.ZIP_DEFLATED)
+    return len(names)
+
+
+def main() -> None:
+    sources, out = Path(sys.argv[1]), Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    knowledge = merge(
+        read_attack(sources / "attack.json.gz"),
+        read_kev(sources / "kev.json"),
+        read_cwe(sources / "cwe.zip"),
+        read_capec(sources / "capec.xml"),
+        read_d3fend(sources / "d3fend.json"),
+    )
+    save(knowledge, out / "knowledge.json.gz")
+    print(f"{len(knowledge.nodes)} items, {len(knowledge.edges)} links, {knowledge.version}")
+    print(f"{windows_rules(sources / 'sigma.zip', out / 'sigma-windows.zip')} rule files")
+
+
+if __name__ == "__main__":
+    main()

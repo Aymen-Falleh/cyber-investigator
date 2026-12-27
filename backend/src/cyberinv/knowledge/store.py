@@ -93,10 +93,17 @@ def edge_rows(knowledge: Knowledge) -> list[dict[str, Any]]:
     return list(rows.values())
 
 
+def loaded_version(driver: Driver) -> str | None:
+    """Which knowledge is in the database. Written last, so a half-finished load never counts."""
+    records = driver.execute_query("MATCH (r:Release) RETURN r.version AS version").records
+    return records[0]["version"] if records else None
+
+
 def load(driver: Driver, knowledge: Knowledge, load_id: str) -> dict[str, int]:
     for statement in SCHEMA:
         driver.execute_query(statement)
     driver.execute_query("CALL db.awaitIndexes(60)")
+    driver.execute_query("MATCH (r:Release) DELETE r")
     nodes, edges = node_rows(knowledge), edge_rows(knowledge)
     for batch in _batches(nodes):
         driver.execute_query(NODES, rows=batch, load=load_id)
@@ -107,4 +114,5 @@ def load(driver: Driver, knowledge: Knowledge, load_id: str) -> dict[str, int]:
         "MATCH (:Entity)-[r]->(:Entity) WHERE r.load <> $load DELETE r", load=load_id
     )
     driver.execute_query("MATCH (n:Entity) WHERE n.load <> $load DETACH DELETE n", load=load_id)
+    driver.execute_query("MERGE (r:Release) SET r.version = $load", load=load_id)
     return {"nodes": len(nodes), "edges": len(edges)}

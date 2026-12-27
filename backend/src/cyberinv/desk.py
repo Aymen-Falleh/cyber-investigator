@@ -1,0 +1,185 @@
+"""Runs investigations in the background and remembers what each one said.
+
+A page can be closed or reloaded at any time: the messages are kept, so it picks up again.
+Uploaded logs are deleted as soon as they have been read.
+"""
+
+import asyncio
+import logging
+import secrets
+import zipfile
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Callable, Coroutine
+from dataclasses import dataclass, field
+from importlib.resources import files
+from pathlib import Path
+from typing import Any
+
+import httpx
+from neo4j import Driver
+from neo4j.exceptions import DriverError, Neo4jError
+
+from cyberinv.config import Settings
+from cyberinv.detect.sigma import SigmaDetector, own_rules
+from cyberinv.intake.events import read_events
+from cyberinv.intake.files import BadLog, lines_of
+from cyberinv.investigate.agent import Investigator
+from cyberinv.investigate.board import Board
+from cyberinv.investigate.case import Case, CaseBuilder
+from cyberinv.investigate.models import Models, providers
+from cyberinv.investigate.story import Failed, Message, Reading, Scene
+from cyberinv.investigate.tools import Library
+from cyberinv.knowledge.queries import Graph
+from cyberinv.knowledge.snapshot import read as read_snapshot
+from cyberinv.knowledge.store import connect, load, loaded_version
+
+log = logging.getLogger(__name__)
+MAX_RUNS = 8
+PACKAGED = Path(str(files("cyberinv") / "data"))
+
+
+@dataclass(slots=True)
+class Run:
+    id: str
+    title: str
+    messages: list[Message] = field(default_factory=list)
+    points: bytes = b""
+    done: bool = False
+    changed: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def say(self, message: Message) -> None:
+        self.messages.append(message)
+        self.changed.set()
+
+    def finish(self) -> None:
+        self.done = True
+        self.changed.set()
+
+    async def listen(self, start: int = 0) -> AsyncIterator[tuple[int, Message]]:
+        position = start
+        while True:
+            self.changed.clear()
+            while position < len(self.messages):
+                yield position, self.messages[position]
+                position += 1
+            if self.done:
+                return
+            await self.changed.wait()
+
+
+def scene(title: str, case: Case, board: Board) -> Scene:
+    return Scene(
+        title=title,
+        events=case.events,
+        flagged=case.flagged,
+        start=case.start.isoformat() if case.start else None,
+        end=case.end.isoformat() if case.end else None,
+        hosts=case.hosts,
+        programs=list(board.exhibits.values()),
+    )
+
+
+class Desk:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.runs: OrderedDict[str, Run] = OrderedDict()
+        self.ready = False  # the graph is loaded and can answer
+        self._driver: Driver = connect(settings)
+        self._client = httpx.AsyncClient(timeout=60)
+        self._library: Library | None = None
+        self._sigma: SigmaDetector | None = None
+        self._one_at_a_time = asyncio.Lock()  # reading a big log needs most of the memory
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    async def open(self) -> None:
+        self._start(self._prepare())
+
+    async def close(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self._client.aclose()
+        self._driver.close()
+
+    async def answers(self) -> bool:
+        try:
+            await asyncio.to_thread(self._driver.verify_connectivity)
+        except (DriverError, Neo4jError, OSError):
+            return False
+        return True
+
+    def _start(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _prepare(self) -> None:
+        """Load the packaged knowledge once. Later starts find it already there."""
+        knowledge = await asyncio.to_thread(read_snapshot, PACKAGED / "knowledge.json.gz")
+        self._library = await asyncio.to_thread(Library.open, knowledge, Graph(self._driver))
+        while not self.ready:
+            try:
+                if await asyncio.to_thread(loaded_version, self._driver) != knowledge.version:
+                    await asyncio.to_thread(load, self._driver, knowledge, knowledge.version)
+                self.ready = True
+            except (DriverError, Neo4jError, OSError) as error:
+                log.warning("Waiting for the database: %s", type(error).__name__)
+                await asyncio.sleep(3)
+
+    def begin(self, path: Path, title: str) -> Run:
+        run = Run(secrets.token_urlsafe(12), title)
+        self.runs[run.id] = run
+        while len(self.runs) > MAX_RUNS:
+            self.runs.popitem(last=False)
+        self._start(self._investigate(run, path))
+        return run
+
+    async def _investigate(self, run: Run, path: Path) -> None:
+        try:
+            async with self._one_at_a_time:
+                case = await self._read(run, path)
+                await self.follow(run, case)
+        except BadLog as error:
+            run.say(Failed(reason=str(error)))
+        except (DriverError, Neo4jError):
+            run.say(Failed(reason="The knowledge graph stopped answering. Try again in a minute."))
+        except Exception:
+            log.exception("The investigation stopped")
+            run.say(Failed(reason="Something went wrong on our side. Your log was not kept."))
+        finally:
+            path.unlink(missing_ok=True)
+            run.finish()
+
+    async def _read(self, run: Run, path: Path) -> Case:
+        loop = asyncio.get_running_loop()
+
+        def tell(events: int) -> None:
+            loop.call_soon_threadsafe(run.say, Reading(events=events))
+
+        return await asyncio.to_thread(self.read_case, path, tell)
+
+    def read_case(self, path: Path, tell: Callable[[int], None] | None = None) -> Case:
+        if self._sigma is None:
+            with zipfile.ZipFile(PACKAGED / "sigma-windows.zip") as rules:
+                documents = [rules.read(n).decode() for n in rules.namelist() if n.endswith(".yml")]
+            self._sigma = SigmaDetector([*documents, *own_rules()])
+        builder = CaseBuilder(self._sigma)
+        builder.on_progress = tell
+        with lines_of(path) as lines:
+            return builder.build(read_events(lines))
+
+    async def follow(self, run: Run, case: Case) -> None:
+        if not case.events:
+            raise BadLog("The file is empty.")
+        board = Board(case)
+        run.points = case.points
+        run.say(scene(run.title, case, board))
+        while not self.ready:  # first start: the graph is still being filled
+            await asyncio.sleep(0.5)
+        if self._library is None:
+            raise RuntimeError("the library is missing")
+        chain = providers(self.settings)
+        cache = self.settings.data_dir / "cache"
+        models = Models(chain, self._client, cache=cache) if chain else None
+        async for message in Investigator(board, self._library, models).run():
+            run.say(message)

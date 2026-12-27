@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from cyberinv.investigate.case import Case
-from cyberinv.investigate.story import Claim, SourceFound
+from cyberinv.investigate.story import Claim, Program, SourceFound
 
 MAX_PROCESSES = 60
 IDS = re.compile(r"\b(?:T\d{4}(?:\.\d{3})?|[GSM]\d{4}|CVE-\d{4}-\d{4,}|CWE-\d+|CAPEC-\d+)\b")
@@ -24,22 +24,10 @@ BLAME = re.compile(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class Exhibit:
-    """A program start from the log that no rule flagged, or that shows the context."""
-
-    id: str
-    name: str
-    command: str
-    line: int
-    parent: str
-    flagged: bool
-
-
 @dataclass(slots=True)
 class Board:
     case: Case
-    exhibits: dict[str, Exhibit] = field(default_factory=dict)
+    exhibits: dict[str, Program] = field(default_factory=dict)
     sources: dict[str, SourceFound] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)  # group or tool name -> id
     facts: dict[str, set[str]] = field(default_factory=dict)  # source id -> ids it speaks about
@@ -51,13 +39,16 @@ class Board:
         for family, process in members[:MAX_PROCESSES]:
             key = f"P{len(self.exhibits) + 1}"
             numbers[process.id] = key
-            self.exhibits[key] = Exhibit(
-                key,
-                clean(process.name),
-                clean(process.command)[:240],
-                process.line,
-                numbers.get(process.parent, ""),
-                process.id in family.flagged,
+            host = clean(process.event.host)
+            self.exhibits[key] = Program(
+                id=key,
+                name=clean(process.name),
+                command=clean(process.command)[:300],
+                line=process.line,
+                parent=numbers.get(process.parent, ""),
+                host=self.case.hosts.index(host) if host in self.case.hosts else 0,
+                at=round(self.case.place(process.event.time), 5),
+                flagged=process.id in family.flagged,
             )
 
     def cite(self, title: str, url: str, about: set[str], quote: str = "") -> SourceFound:
