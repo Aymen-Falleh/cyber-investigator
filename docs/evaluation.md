@@ -25,3 +25,7 @@ Measured results, including weak ones. More are added as parts are finished.
 ## Matching evidence to known groups
 
 On 203 held-out test reports, the right group is first 32.5% of the time and in the top five 53.7%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
+
+## Suggesting what to check next
+
+Half of each report's steps are hidden, along with its whole group. Ten suggestions recover 30.9% of what they could, against 26.2% for simply naming the most common techniques (gain 3.1 to 6.3 points, 95% interval, 183 test reports). See [decision 4](decisions/0004-next-steps.md).

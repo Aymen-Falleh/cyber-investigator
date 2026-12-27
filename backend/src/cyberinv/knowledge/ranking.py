@@ -35,7 +35,7 @@ class GroupRanker:
             if edge.kind == "USES" and edge.start in self._row and edge.end in self._column
         ]
 
-    def _table(self, without_source: str | None) -> Vector:
+    def table(self, without_source: str | None = None) -> Vector:
         table = np.zeros((len(self.groups), len(self.techniques)), dtype=np.float32)
         for edge in self.edges:
             if without_source is not None and all(s.name == without_source for s in edge.sources):
@@ -48,7 +48,7 @@ class GroupRanker:
         seen = sorted(set(evidence) & self._column.keys())
         if not seen:
             return []
-        table = self._table(without_source)
+        table = self.table(without_source)
         rarity = np.log((len(self.groups) + 1) / (table.sum(axis=0) + 1))
         query = np.zeros(len(self.techniques), dtype=np.float32)
         query[[self._column[t] for t in seen]] = 1

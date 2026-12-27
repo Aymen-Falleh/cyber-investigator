@@ -118,6 +118,7 @@ def read_capec(path: Path) -> Knowledge:
             url=page,
             extra={
                 "fixes": _fixes(item),
+                "level": item.get("Abstraction", ""),
                 "severity": _text(item.find("{*}Typical_Severity")),
                 "likelihood": _text(item.find("{*}Likelihood_Of_Attack")),
             },

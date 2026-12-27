@@ -7,6 +7,8 @@
 | [MITRE ATT&CK](https://attack.mitre.org) | Techniques, groups, tools and defences | [Terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/). © The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. |
 | [Adversary Emulation Library](https://github.com/center-for-threat-informed-defense/adversary_emulation_library) | Answers for the detection score | Apache 2.0 |
 | [CISA advisories](https://www.cisa.gov/news-events/cybersecurity-advisories) | Reports used as sources in the graph | US government work |
+| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Vulnerabilities known to be used in attacks | CC0 1.0 |
+| [CWE](https://cwe.mitre.org) and [CAPEC](https://capec.mitre.org) | Weaknesses, attack patterns and published fixes | [CWE terms](https://cwe.mitre.org/about/termsofuse.html), [CAPEC terms](https://capec.mitre.org/about/termsofuse.html). © The MITRE Corporation |
 | Spectral, Schibsted Grotesk, Spline Sans Mono | Fonts | SIL Open Font License 1.1 |
 
 The APT29 recording is a staged attack in a lab, not a real breach. The app says so on its first screen.
