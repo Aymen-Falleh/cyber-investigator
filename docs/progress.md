@@ -8,23 +8,23 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 
 ### 0. Foundations
 - [x] `git init`, private repo, MIT licence, `.gitignore`, `.env.example`; confirm `.env` is ignored
-- [ ] Folders: `backend/`, `frontend/`, `data/`, `evals/`, `demo/`, `docs/`; `Makefile`, Compose, health checks
+- [x] Folders: `backend/`, `frontend/`, `data/`, `evals/`, `demo/`, `docs/`; `Makefile`, Compose, health checks
 - [x] CI with lint, types, backend tests, frontend tests and build as parallel jobs; secret scan
 - [x] Check real Gemini and Groq limits and pick current models
 - **Done when:** `docker compose up` shows a healthy page and CI is green
 
 ### 1. Prove the risky parts first
 - [x] Run Sigma rules on APT29 day 1 and compare with the published attack steps: how many are detected, how much noise remains
-- [ ] Extract 3 CISA advisories and check quality by hand
+- [x] Read CISA advisories: their experts tag the methods in the text, so code reads the tags and no model is needed
 - [x] 3D prototype with 100k points and 40 nodes on this PC (196,081 points: 60 fps at 1440x810, integrated graphics)
 - **Gate:** if Sigma finds too little, add a few documented rules of our own, tuned on day 1 only. If 3D is slow, reduce points before design work starts
 
 ### 2. Knowledge graph
-- [ ] Load ATT&CK and KEV; create constraints, vector and full-text indexes (vector index pending)
-- [ ] Extract about 40 CISA advisories with a fixed schema, quote check, entity merging and resumable cache
-- [ ] Use CISA's inline technique tags as links directly; to score the model, hide both the inline tags and the ATT&CK table
-- [ ] Run the retrieval comparison above and record the winner in `docs/decisions/`
-- [ ] Load D3FEND, CAPEC, CWE and OWASP guidance; map weakness → attack → fix; run the link checker (loaded, plus CISA COUN7ER; OWASP and link checker pending)
+- [x] Load ATT&CK and KEV; create constraints, vector and full-text indexes
+- [x] 56 CISA advisories become 1,143 links, each with CISA's own sentence
+- [x] Use CISA's inline technique tags as links directly. Scoring a model at this became unnecessary
+- [x] Run the retrieval comparison and record the winner in [decision 9](decisions/0009-search.md)
+- [x] Load D3FEND, CAPEC, CWE, COUN7ER and OWASP guidance; map weakness → attack → fix; check every link (129 dead pages replaced)
 - [x] Save a versioned snapshot so a fresh install loads without any model call
 - [x] `docs/data-sources.md` with licences and required notices (ATT&CK, Sigma, Security-Datasets, CISA)
 - **Done when:** a fresh install loads the graph and every extracted edge has a verified quote
@@ -35,7 +35,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - [x] Web and container rules: mostly our own, based on OWASP guidance, plus the relevant Sigma rules; each with attack and harmless tests
 - [x] Stream large files instead of loading them whole
 - [x] Normalise, detect, deduplicate, redact and build the timeline
-- [ ] Sample cases: APT29 day 1 and a web shop done; APT29 day 2, APT3, and harmless Windows and web logs pending
+- [ ] Sample cases: APT29 day 1 and a web shop are in the app and get recorded again. APT29 day 2 and healthy computers are used as tests. APT3 left out: its recording is no longer published there
 - [x] **Our own web lab:** a deliberately weak FastAPI container behind Nginx on an isolated local network, with 3-4 scripted attacks and known answers. Needed because the AIT dataset is non-commercial and 7+ GB, and Sigma has few web rules. Keep one attack unseen while writing rules, so the test is fair
 - **Done when:** each sample gives a stable timeline and the harmless log raises no serious finding
 
@@ -59,8 +59,8 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 
 ### 6. The 3D experience
 - [x] Write `PRODUCT.md` and `DESIGN.md`: palette, type and motion rules
-- [ ] Build the seven chapters, living graph, narrator captions, proof panel, "learn more" cards, explore mode and case file ("learn more" cards pending)
-- [ ] Generate and synchronise the optional voice; captions stay complete without it
+- [x] Build the seven chapters, living graph, narrator captions, proof panel, "learn more" cards, explore mode and case file
+- [x] Generate and synchronise the optional voice; captions stay complete without it
 - [ ] Empty, loading, error, quota-reached and no-WebGL states
 - [ ] Accessibility, laptop and mobile layouts
 - [ ] Design review, fix, and repeat until no major issue remains

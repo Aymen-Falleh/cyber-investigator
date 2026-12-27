@@ -7,6 +7,7 @@ import { useClock } from "@/story/clock";
 import { displayName } from "@/story/names";
 import { beatAt, ease, type Link, type Star, type Tale } from "@/story/tale";
 import { COLOURS } from "./colours";
+import { type Shift, tidy } from "./tidy";
 
 const TRAVEL = { step: 0.9, tie: 1.1, jump: 3.2 }; // seconds a packet needs to cross a link
 const GONE = 0.14; // how much light is left in something that no longer matters
@@ -140,10 +141,7 @@ function StarMark({ star, tale, still, labels }: { star: Star; tale: Tale; still
   const body = useRef<THREE.Mesh>(null);
   const halo = useRef<THREE.Mesh>(null);
   const label = useRef<HTMLButtonElement>(null);
-  const gem = useMemo(
-    () => ({ uColour: { value: new THREE.Color() }, uHeart: { value: 0 }, uStay: { value: 1 } }),
-    [],
-  );
+  const gem = useMemo(() => ({ uColour: { value: new THREE.Color() }, uHeart: { value: 0 }, uStay: { value: 1 } }), []);
   // The same tool run three times in a row needs its name only once.
   const repeat = tale.stars[star.order - 1]?.name === star.name;
   const colour = colours[star.tone];
@@ -180,6 +178,7 @@ function StarMark({ star, tale, still, labels }: { star: Star; tale: Tale; still
       const fresh = since < 1.5 && star.order !== 0 && !repeat;
       const show = on > 0.5 && (exploring ? stay > 0.5 || !high : proven || (high ? t < star.out + 0.8 : fresh));
       label.current.dataset.on = String(show || selected === star.id);
+      label.current.dataset.proven = String(proven);
       label.current.tabIndex = show && exploring ? 0 : -1;
     }
   });
@@ -196,23 +195,24 @@ function StarMark({ star, tale, still, labels }: { star: Star; tale: Tale; still
           useClock.getState().select(star.id);
         }}
       >
-        <shaderMaterial
-          uniforms={gem}
-          vertexShader={gemVertex}
-          fragmentShader={gemFragment}
-          toneMapped={false}
-        />
+        <shaderMaterial uniforms={gem} vertexShader={gemVertex} fragmentShader={gemFragment} toneMapped={false} />
       </mesh>
       <mesh ref={halo} visible={false}>
         <ringGeometry args={[0.46, 0.5, 48]} />
         <meshBasicMaterial color={colour} transparent depthWrite={false} toneMapped={false} />
       </mesh>
-      <Html portal={labels} position={star.tone === "suspect" ? [0.85, 0.35, 0] : [0.34, 0.2, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+      <Html
+        portal={labels}
+        position={star.tone === "suspect" ? [0.85, 0.35, 0] : [0.34, 0.2, 0]}
+        zIndexRange={[5, 0]}
+        style={{ pointerEvents: "none" }}
+      >
         <button
           ref={label}
           type="button"
           className="star-label"
           data-tone={star.tone}
+          data-star={star.id}
           data-on="false"
           tabIndex={-1}
           onClick={() => {
@@ -227,9 +227,36 @@ function StarMark({ star, tale, still, labels }: { star: Star; tale: Tale; still
   );
 }
 
+/** Keeps the names readable. Runs a few times a second, because it has to measure them. */
+function Tidy({ labels }: { labels: Labels }) {
+  const frames = useRef(0);
+  const last = useRef(new WeakMap<HTMLElement, Shift>());
+  useFrame(() => {
+    if (frames.current++ % 8 || !labels.current) return;
+    const { selected } = useClock.getState();
+    const shown = [...labels.current.querySelectorAll<HTMLElement>('.star-label[data-on="true"]')];
+    const weight = (e: HTMLElement) => (e.dataset.star === selected ? 0 : e.dataset.proven === "true" ? 1 : 2);
+    shown.sort((a, b) => weight(a) - weight(b));
+    // The parent is measured: it stays at the star, wherever its name has moved to.
+    const names = shown.map((e) => ({
+      box: e.parentElement!.getBoundingClientRect(),
+      last: last.current.get(e) ?? null,
+    }));
+    tidy(names, labels.current.clientWidth).forEach((shift, i) => {
+      const e = shown[i];
+      e.dataset.crowded = String(!shift);
+      if (!shift) return;
+      last.current.set(e, shift);
+      e.style.translate = `${shift.x}px ${shift.y}px`;
+    });
+  });
+  return null;
+}
+
 export function Constellation({ tale, still, labels }: { tale: Tale; still: boolean; labels: Labels }) {
   return (
     <>
+      <Tidy labels={labels} />
       {tale.links.map((link, i) => (
         <Thread key={`${link.from}-${link.to}`} link={link} order={i} tale={tale} still={still} />
       ))}

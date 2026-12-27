@@ -7,6 +7,9 @@ Uploaded logs are deleted as soon as they have been read.
 import asyncio
 import logging
 import secrets
+import shutil
+import tempfile
+import time
 import zipfile
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Coroutine
@@ -16,8 +19,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 from neo4j import Driver
-from neo4j.exceptions import DriverError, Neo4jError
+from neo4j.exceptions import DriverError, Neo4jError, TransientError
 
 from cyberinv.config import Settings
 from cyberinv.detect.sigma import SigmaDetector, own_rules
@@ -30,13 +34,15 @@ from cyberinv.investigate.case import Case, CaseBuilder
 from cyberinv.investigate.models import Models, providers
 from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import MESSAGE, Failed, Message, Reading, Scene
-from cyberinv.investigate.tools import Library
+from cyberinv.investigate.tools import Library, opening
 from cyberinv.investigate.web import Web
-from cyberinv.knowledge.queries import Graph
+from cyberinv.knowledge.embed import PROMPT, Embedder
+from cyberinv.knowledge.queries import Graph, Row
 from cyberinv.knowledge.snapshot import read as read_snapshot
-from cyberinv.knowledge.store import connect, load, loaded_version
+from cyberinv.knowledge.store import Vectors, connect, load, loaded_version
 
 log = logging.getLogger(__name__)
+INBOX, DAY = "cyberinv-", 24 * 3600
 MAX_RUNS = 8
 PACKAGED = Path(str(files("cyberinv") / "data"))
 
@@ -103,6 +109,10 @@ def scene(title: str, case: Case, board: Board) -> Scene:
     )
 
 
+class NotReadyError(Exception):
+    """The knowledge graph cannot answer at the moment."""
+
+
 class Desk:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -113,9 +123,16 @@ class Desk:
         self._library: Library | None = None
         self._sigma: SigmaDetector | None = None
         self._one_at_a_time = asyncio.Lock()  # reading a big log needs most of the memory
+        # Uploaded logs wait here. The folder goes away with the app, whatever happened to a case.
+        self._inbox = tempfile.TemporaryDirectory(prefix=INBOX)
+        self.inbox = Path(self._inbox.name)
         self._tasks: set[asyncio.Task[None]] = set()
 
     async def open(self) -> None:
+        # A crash cannot clean up after itself, so the next start does.
+        for old in self.inbox.parent.glob(f"{INBOX}*"):
+            if old.stat().st_mtime < time.time() - DAY:
+                shutil.rmtree(old, ignore_errors=True)
         self._start(self._prepare())
 
     async def close(self) -> None:
@@ -124,6 +141,7 @@ class Desk:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         await self._client.aclose()
         self._driver.close()
+        self._inbox.cleanup()
 
     async def answers(self) -> bool:
         try:
@@ -132,19 +150,42 @@ class Desk:
             return False
         return True
 
+    async def about(self, item: str) -> Row | None:
+        """One item of the knowledge graph, for a reader who has never heard of it."""
+        if not self.ready or self._library is None:
+            raise NotReadyError
+        try:
+            row = await asyncio.to_thread(self._library.graph.about, item)
+        except (DriverError, TransientError, OSError) as error:
+            raise NotReadyError from error
+        return row and {**row, "description": opening(row["description"])}
+
     def _start(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    def _embedder(self) -> Embedder | None:
+        """Without the model the search still works, by words only."""
+        if not (self.settings.embedder / "tokenizer.json").exists():
+            log.warning("No embedding model in %s: searching by words only", self.settings.embedder)
+            return None
+        return Embedder(self.settings.embedder, PROMPT)
+
     async def _prepare(self) -> None:
         """Load the packaged knowledge once. Later starts find it already there."""
         knowledge = await asyncio.to_thread(read_snapshot, PACKAGED / "knowledge.json.gz")
-        self._library = await asyncio.to_thread(Library.open, knowledge, Graph(self._driver))
+        self._library = await asyncio.to_thread(
+            Library.open, knowledge, Graph(self._driver, self._embedder())
+        )
         while not self.ready:
             try:
                 if await asyncio.to_thread(loaded_version, self._driver) != knowledge.version:
-                    await asyncio.to_thread(load, self._driver, knowledge, knowledge.version)
+                    with np.load(PACKAGED / "vectors.npz") as file:
+                        vectors: Vectors = {"items": file["items"], "passages": file["passages"]}
+                    await asyncio.to_thread(
+                        load, self._driver, knowledge, knowledge.version, vectors
+                    )
                 self.ready = True
             except (DriverError, Neo4jError, OSError) as error:
                 log.warning("Waiting for the database: %s", type(error).__name__)

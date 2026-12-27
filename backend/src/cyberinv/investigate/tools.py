@@ -48,6 +48,17 @@ def brief(text: str, limit: int = SHORT) -> str:
     return line if len(line) <= limit else line[:limit].rsplit(" ", 1)[0] + " …"
 
 
+def opening(text: str, limit: int = 420) -> str:
+    """The first whole sentences, for a reader. Falls back to a cut when the first is too long."""
+    line = " ".join(MARK.sub(" ", text).split())
+    kept = ""
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", line):
+        if len(kept) + len(sentence) > limit:
+            break
+        kept = f"{kept} {sentence}".strip()
+    return kept or brief(line, limit)
+
+
 @dataclass(slots=True)
 class Result:
     found: str
@@ -161,6 +172,12 @@ class Tools:
             )
             result.sources.append(source.id)
             lines.append(f"[{source.id}] {row['kind']} {row['id']} {row['name']}: {source.quote}")
+            if passage := row.get("passage"):  # what a published report says about it
+                title = passage["title"] or passage["by"]
+                quote = brief(passage["text"], 300)
+                report = self.board.cite(title, passage["url"], {row["id"]}, quote)
+                result.sources.append(report.id)
+                lines.append(f"[{report.id}] seen in {passage['by']}: {quote}")
         result.found = "\n".join(lines) or result.found
         return result
 

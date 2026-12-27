@@ -131,11 +131,21 @@ main[data-begun="false"] .sky::after { inset: 0 auto 0 0; height: auto; width: 6
 .alert small { display: block; color: var(--moon); font-size: 0.75rem; overflow-wrap: anywhere; }
 .alert a { margin-left: 0.5rem; color: var(--clue); text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
 
+.methods { display: inline-flex; gap: 0.5rem; }
+.methods button { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: currentColor; font-variant-numeric: tabular-nums; min-height: 1.5rem; }
+.proof .methods button { color: var(--clue); }
+.learn { display: grid; gap: 0.35rem; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.told { font-size: 0.9375rem; line-height: 1.5; }
+.proof .told { max-height: 14rem; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.proof .where a { color: var(--clue); text-underline-offset: 3px; }
+
+.no-map { position: absolute; left: var(--edge); top: calc(var(--edge) + 3rem); max-width: 34rem; color: var(--moon); font-size: 0.9375rem; }
+
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .star-label {
   font: 500 0.8125rem/1.2 var(--plain); white-space: nowrap; color: var(--paper); padding: 0.3rem;
   text-shadow: 0 0 6px var(--night), 0 1px 3px var(--night);
-  opacity: 0; transition: opacity 0.5s; pointer-events: none;
+  opacity: 0; transition: opacity 0.5s, translate 0.5s var(--out); pointer-events: none;
 }
 .proof blockquote, .exhibit blockquote { font: italic 300 1.0625rem/1.45 var(--voice); }
 .more { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; padding-top: 0.6rem; border-top: 1px solid var(--line); font-size: 0.8125rem; }
@@ -145,6 +155,7 @@ main[data-begun="false"] .sky::after { inset: 0 auto 0 0; height: auto; width: 6
 .star-label[data-tone="suspect"] { font: italic 300 1.375rem/1 var(--voice); }
 .star-label[data-tone="method"] { font-size: 0.75rem; color: var(--moon); }
 .star-label[data-on="true"] { opacity: 1; pointer-events: auto; }
+.star-label[data-crowded="true"] { opacity: 0; pointer-events: none; }
 
 /* The case file: paper on top of the night, made to be read, ticked off and printed. */
 .file {

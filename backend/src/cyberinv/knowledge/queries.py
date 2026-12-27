@@ -8,6 +8,8 @@ from typing import Any
 
 from neo4j import Driver, RoutingControl
 
+from cyberinv.knowledge.embed import Embedder
+
 Row = dict[str, Any]
 
 DEFENCES = """
@@ -88,6 +90,17 @@ RETURN t.id AS technique, t.name AS name,
           urls: has.source_urls + can.source_urls} END) WHERE x IS NOT NULL][..3] AS through
 """
 
+# What a reader wants to know who sees this item for the first time.
+ABOUT = """
+MATCH (n:Entity {id: $id})
+RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description AS description,
+       COUNT { (n)<-[:USES]-(:Group) } AS used_by, COUNT { (n)-[:USES]->(:Technique) } AS uses,
+       COLLECT { MATCH (m:Mitigation)-[:MITIGATES]->(n) WHERE m.id <> 'M1055'
+                 WITH m ORDER BY COUNT { (m)-[:MITIGATES]->() }, m.id LIMIT 3
+                 RETURN m {.name, .url} }
+         AS defences
+"""
+
 SEARCH = """
 MATCH (n)
   SEARCH n IN (FULLTEXT INDEX entity_text FOR $text LIMIT $limit) SCORE AS score
@@ -95,9 +108,47 @@ RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description A
 """
 
 
+# A hit is a sentence on a link. The link then leads to the item that the sentence is about.
+PASSAGE = """
+MATCH ()-[r]->()
+  SEARCH r IN ({index} FOR $wanted LIMIT $limit) SCORE AS score
+WITH r, score, startNode(r) AS by, endNode(r) AS n
+RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description AS description,
+       score, {{text: r.description, by: by.name, title: r.source_titles[0],
+               url: coalesce(r.source_urls[0], by.url)}} AS passage
+"""
+BY_WORDS = PASSAGE.format(index="FULLTEXT INDEX passage_text")
+BY_MEANING = PASSAGE.format(index="VECTOR INDEX passage_meaning")
+ITEMS_BY_MEANING = """
+MATCH (n:Entity)
+  SEARCH n IN (VECTOR INDEX entity_meaning FOR $wanted LIMIT $limit) SCORE AS score
+RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description AS description, score
+"""
+NEAR, RRF = 30, 60
+
+
+def fuse(*lists: Sequence[Row]) -> list[Row]:
+    """Join the results of several searches by rank, because their scores cannot be compared.
+
+    Several sentences may lead to the same item. They count together, and the best one is kept.
+    """
+    total: dict[str, float] = {}
+    found: dict[str, Row] = {}
+    for rows in lists:
+        weight: dict[str, float] = {}
+        for row in rows:
+            weight[row["id"]] = weight.get(row["id"], 0.0) + row["score"]
+            known = found.setdefault(row["id"], {**row, "passage": None})
+            known["passage"] = known["passage"] or row.get("passage")
+        ranked = sorted(weight, key=lambda key: -weight[key])
+        for rank, key in enumerate(ranked, start=1):
+            total[key] = total.get(key, 0.0) + 1 / (RRF + rank)
+    return [found[key] for key in sorted(total, key=lambda key: -total[key])]
+
+
 class Graph:
-    def __init__(self, driver: Driver) -> None:
-        self._driver = driver
+    def __init__(self, driver: Driver, embedder: Embedder | None = None) -> None:
+        self._driver, self._embedder = driver, embedder
 
     def _read(self, query: str, **values: Any) -> list[Row]:
         records = self._driver.execute_query(
@@ -118,12 +169,29 @@ class Graph:
         """What the weakness is, how it is attacked, and the published fixes."""
         return self._read(REPAIR, weaknesses=list(weaknesses))
 
+    def about(self, item: str) -> Row | None:
+        rows = self._read(ABOUT, id=item)
+        return rows[0] if rows else None
+
     def paths(self, group: str, techniques: Sequence[str]) -> list[Row]:
         return self._read(PATHS, group=group, techniques=list(techniques))
 
     def search(self, text: str, limit: int = 8) -> list[Row]:
+        """Items by name, and items that sentences from reports lead to, by word and by meaning."""
         words = "".join(c if c.isalnum() else " " for c in text).lower().split()
         if not words:
             return []
         # Lower case, so AND, OR and NOT in a question are words, not operators.
-        return self._read(SEARCH, text=" ".join(words), limit=limit)
+        plain = " ".join(words)
+        items = self._read(SEARCH, text=plain, limit=NEAR)
+        lists = [items, self._read(BY_WORDS, wanted=plain, limit=NEAR)]
+        if self._embedder:
+            vector = self._embedder.question(text).tolist()
+            for query in (ITEMS_BY_MEANING, BY_MEANING):
+                lists.append(self._read(query, wanted=vector, limit=NEAR))
+        rows = fuse(*lists)
+        # Whoever asks for something by its name wants that first.
+        rows.sort(
+            key=lambda row: text.strip().lower() not in (row["id"].lower(), row["name"].lower())
+        )
+        return rows[:limit]

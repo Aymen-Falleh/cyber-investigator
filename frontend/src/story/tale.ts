@@ -14,6 +14,7 @@ import type {
   Theory,
 } from "./messages";
 import { computer } from "./names";
+import { NO_VOICE } from "./voice";
 import { CITIES, CITY_RADIUS, cityOf, placeAbove, placeClue, placePrograms, type Vec3 } from "./place";
 
 export type Tone = "start" | "alert" | "quiet" | "method" | "suspect";
@@ -121,7 +122,7 @@ const cityEdge = (scene: Scene): Vec3[] => {
  * Build the story so far. Later messages only ever add to the end, so a live case can be watched
  * with the same code as a recorded one: the clock waits at the end until there is more.
  */
-export function buildTale(messages: Message[]): Tale | null {
+export function buildTale(messages: Message[], recording = NO_VOICE): Tale | null {
   const scene = messages.find((m): m is Scene => m.type === "scene");
   if (!scene) return null;
   const reached = new Set(messages.flatMap((m) => (m.type === "stage" ? [m.stage] : [])));
@@ -165,6 +166,8 @@ export function buildTale(messages: Message[]): Tale | null {
       map: !options.focus,
       ...options,
     };
+    // Nobody should be cut off, so a line stays until it has been read aloud.
+    made.length = Math.max(made.length, (recording.lines[say]?.seconds ?? 0) + 0.9);
     tale.beats.push(made);
     tale.length += made.length;
     tale.chapters[made.chapter].length += made.length;

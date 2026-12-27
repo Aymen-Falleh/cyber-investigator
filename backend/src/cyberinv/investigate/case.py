@@ -28,6 +28,9 @@ LEVELS: dict[str, Weight] = {"critical": "strong", "high": "strong", "medium": "
 MAX_LINES, MAX_SAMPLE = 20, 300
 PROGRESS_EVERY = 5000
 GAP = timedelta(hours=1)
+# Two healthy computers (370,000 events) never had more than two different strong alerts within an
+# hour. Recorded intrusions had 3 to 17. Fewer than this many prove nothing on their own.
+TOGETHER, WITHIN = 3, timedelta(hours=1)
 # Known from elsewhere, or of no use to a reader.
 _LABELS = {
     "EventID", "Channel", "Computer", "Hostname", "SourceName", "Provider_Name", "@timestamp",
@@ -68,6 +71,7 @@ class Case:
     redactor: Redactor = field(default_factory=Redactor)
     points: bytes = b""  # one light per event, see CaseBuilder._points
     flagged: int = 0
+    supported: bool = False  # the alerts back each other up, so there is something to explain
     origins: Origins = field(default_factory=Origins)  # which file each line came from
 
     def place(self, moment: datetime | None) -> float:
@@ -126,6 +130,7 @@ class CaseBuilder:
         self._drafts: dict[tuple[str, str], Clue] = {}
         self._kept: dict[int, Event] = {}  # one event for each open web or sign-in finding
         self._suspicious: list[str] = []
+        self._recent: dict[str, dict[str, datetime]] = {}  # host -> strong rule -> last time
         self._levels = bytearray()
         self._host_of = array("H")
         self._time_of = array("d")
@@ -209,6 +214,7 @@ class CaseBuilder:
         self._levels[-1] = max(self._levels[-1], 2 if weight == "strong" else 1)
         if weight == "strong":
             self._suspicious.append(process_id(event))
+            self._support(event, rule.id)
         clue = self._drafts.get((rule.id, event.host))
         if clue is None:
             self._drafts[rule.id, event.host] = Clue(
@@ -232,6 +238,15 @@ class CaseBuilder:
         clue.last = event.time or clue.last
         if len(clue.lines) < MAX_LINES:
             clue.lines.append(event.line)
+
+    def _support(self, event: Event, rule: str) -> None:
+        if event.time is None:
+            self._case.supported = True  # without times nothing speaks against it
+            return
+        recent = self._recent.setdefault(event.host, {})
+        recent[rule] = event.time
+        together = sum(abs(event.time - last) <= WITHIN for last in recent.values())
+        self._case.supported |= together >= TOGETHER
 
     def _from_finding(self, finding: Finding) -> Clue:
         event = next((self._kept[n] for n in finding.lines if n in self._kept), None)
@@ -257,6 +272,8 @@ class CaseBuilder:
         found = [*self._web.findings(), *self._signin.findings()]
         clues = [*self._drafts.values(), *(self._from_finding(f) for f in found)]
         clues.sort(key=lambda c: c.lines[0])
+        # Our own web and sign-in rules already look at many lines before they speak.
+        case.supported |= any(f.outcome == "possible" for f in found)
         # Names are learned while reading, so text is only cleaned once everything was read.
         clean = case.redactor.text
         for number, clue in enumerate(clues, start=1):

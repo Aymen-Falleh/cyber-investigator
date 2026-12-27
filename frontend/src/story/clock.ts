@@ -6,6 +6,8 @@ type Clock = {
   t: number;
   playing: boolean;
   exploring: boolean;
+  /** Counts every jump in time, so that sound can follow. */
+  jumps: number;
   selected: string | null;
   tale: Tale | null;
   tell: (tale: Tale | null) => void;
@@ -25,6 +27,7 @@ export const useClock = create<Clock>((set, get) => {
     t: 0,
     playing: false,
     exploring: false,
+    jumps: 0,
     selected: null,
     tale: null,
     tell: (tale) => set(tale ? { tale } : { tale, t: 0, playing: false, exploring: false, selected: null }),
@@ -43,7 +46,7 @@ export const useClock = create<Clock>((set, get) => {
           ? { t: 0, playing: true, exploring: false, selected: null }
           : { playing: !s.playing, exploring: false, selected: null },
       ),
-    goTo: (t) => set({ t: clamp(t), exploring: false, selected: null }),
+    goTo: (t) => set((s) => ({ t: clamp(t), exploring: false, selected: null, jumps: s.jumps + 1 })),
     step: (by) => {
       const { tale, t, goTo } = get();
       if (!tale) return;

@@ -258,3 +258,11 @@ async def test_the_most_urgent_actions_need_no_model():
     assert "Save a copy of the logs" in urgent[0].text
     assert any("script offline" in c.text and "a.php" in c.text for c in urgent)
     assert all(c.proof for c in urgent)
+
+
+async def test_a_lone_alert_is_not_called_a_break_in():
+    case = CaseBuilder().build(read_events(ATTACK))
+    case.supported = False
+    story = [m async for m in Investigator(Board(case), library(False), None).run()]
+    assert story[-1].type == "finished" and story[-1].answer == "not-enough"
+    assert [c.priority for c in story if c.type == "claim" and c.section == "do"] == ["now", "soon"]

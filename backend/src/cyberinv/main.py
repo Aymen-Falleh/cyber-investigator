@@ -1,7 +1,7 @@
 """HTTP entry point: the API plus the exported frontend."""
 
 import re
-import tempfile
+import secrets
 import zipfile
 from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import IO, Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Path as PathParam
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from cyberinv.config import get_settings
-from cyberinv.desk import Desk, Run
+from cyberinv.desk import Desk, NotReadyError, Run
 from cyberinv.intake.events import sniff
 from cyberinv.intake.files import MAX_UPLOAD, BadLog, open_logs
 from cyberinv.investigate.questions import MAX_QUESTIONS
@@ -114,11 +115,16 @@ async def _save(files: list[UploadFile], copy: IO[bytes]) -> bool:
 @app.post("/api/cases", status_code=201)
 async def open_case(request: Request, file: list[UploadFile]) -> Opened:
     """Take one or more logs and investigate them as one case. Follow it at .../events."""
-    with tempfile.NamedTemporaryFile(prefix="case-", delete=False) as copy:
-        path = Path(copy.name)
-        if not await _save(file, copy):
-            path.unlink()
-            raise HTTPException(413, "This is more than 200 MB. Compress it with gzip.")
+    path = request.app.state.desk.inbox / secrets.token_hex(8)
+    try:
+        with path.open("w+b") as copy:
+            fits = await _save(file, copy)
+    except OSError as error:
+        path.unlink(missing_ok=True)
+        raise HTTPException(507, "This computer has no space left for the log.") from error
+    if not fits:
+        path.unlink()
+        raise HTTPException(413, "This is more than 200 MB. Compress it with gzip.")
     try:
         with open_logs(path) as logs:
             summary = sniff(chain.from_iterable(islice(log.lines, 40) for log in logs))
@@ -161,6 +167,32 @@ async def ask(run: Annotated[Run, Depends(_run)], question: Question) -> list[Me
         for message in await run.questions.ask(question.text):
             run.say(message)
         return run.messages[start:]
+
+
+class Page(BaseModel):
+    name: str
+    url: str
+
+
+class About(Page):
+    id: str
+    kind: str
+    description: str
+    used_by: int  # known groups that do this, or use this
+    uses: int  # methods that this group or tool is known for
+    defences: list[Page]
+
+
+@app.get("/api/about/{item}")
+async def about(request: Request, item: Annotated[str, PathParam(max_length=40)]) -> About:
+    """Explain a method, group or tool in a few words, with its official page."""
+    try:
+        row = await request.app.state.desk.about(item)
+    except NotReadyError as error:
+        raise HTTPException(503, "The knowledge graph is still loading.") from error
+    if row is None:
+        raise HTTPException(404, "Nothing is known about this.")
+    return About(**row)
 
 
 @app.get("/api/cases/{case}/points")

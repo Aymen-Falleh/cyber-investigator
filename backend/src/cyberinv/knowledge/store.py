@@ -6,25 +6,39 @@ is safe to repeat: existing items are updated, and items missing from the new da
 
 from collections.abc import Iterator, Sequence
 from itertools import islice
-from typing import Any
+from typing import Any, TypedDict
 
 from neo4j import Driver, GraphDatabase
 
 from cyberinv.config import Settings
 from cyberinv.knowledge.attack import Knowledge
+from cyberinv.knowledge.embed import DIMENSIONS, Embedder, Small, shrink
 
 BATCH = 1000
+PASSAGES = ("USES", "DESCRIBES", "MITIGATES")
+MIN_PASSAGE = 40  # shorter descriptions say too little to be found by meaning
 
+COSINE = (
+    f"OPTIONS {{indexConfig: {{`vector.dimensions`: {DIMENSIONS}, "
+    "`vector.similarity_function`: 'cosine'}}"
+)
 SCHEMA = [
     "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE",
     "CREATE FULLTEXT INDEX entity_text IF NOT EXISTS "
     "FOR (n:Entity) ON EACH [n.id, n.name, n.aliases, n.description]",
+    f"CREATE VECTOR INDEX entity_meaning IF NOT EXISTS FOR (n:Entity) ON n.embedding {COSINE}",
+    # Sentences from reports live on the links, so a hit leads straight to what it is about.
+    f"CREATE FULLTEXT INDEX passage_text IF NOT EXISTS FOR ()-[r:{'|'.join(PASSAGES)}]-() "
+    "ON EACH [r.description]",
+    f"CREATE VECTOR INDEX passage_meaning IF NOT EXISTS FOR ()-[r:{'|'.join(PASSAGES)}]-() "
+    f"ON r.embedding {COSINE}",
 ]
 
 NODES = """
 UNWIND $rows AS row
 MERGE (n:Entity {id: row.id})
-SET n = row.properties, n.id = row.id, n.kind = row.kind, n.load = $load
+SET n = row.properties, n.embedding = row.embedding, n.id = row.id,
+    n.kind = row.kind, n.load = $load
 SET n:$(row.kind)
 """
 
@@ -36,6 +50,7 @@ MERGE (a)-[r:$(row.kind)]->(b)
 SET r.description = row.description,
     r.source_titles = row.titles,
     r.source_urls = row.urls,
+    r.embedding = row.embedding,
     r.load = $load
 """
 
@@ -56,6 +71,7 @@ def node_rows(knowledge: Knowledge) -> list[dict[str, Any]]:
         {
             "id": node.id,
             "kind": node.kind,
+            "embedding": None,
             "properties": {
                 "name": node.name,
                 "description": node.description,
@@ -82,6 +98,7 @@ def edge_rows(knowledge: Knowledge) -> list[dict[str, Any]]:
                 "kind": edge.kind,
                 "end": end,
                 "description": edge.description,
+                "embedding": None,
                 "titles": [],
                 "urls": [],
             },
@@ -93,18 +110,43 @@ def edge_rows(knowledge: Knowledge) -> list[dict[str, Any]]:
     return list(rows.values())
 
 
+def passages(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The links whose words can be searched. The order is the order of the stored vectors."""
+    return [r for r in rows if r["kind"] in PASSAGES and len(r["description"]) >= MIN_PASSAGE]
+
+
+class Vectors(TypedDict):
+    items: Small
+    passages: Small
+
+
+def embed(knowledge: Knowledge, embedder: Embedder) -> Vectors:
+    items = [f"{node.name}. {node.description}" for node in knowledge.nodes.values()]
+    texts = [row["description"] for row in passages(edge_rows(knowledge))]
+    return {
+        "items": shrink(embedder.texts(items)),
+        "passages": shrink(embedder.texts(texts)),
+    }
+
+
 def loaded_version(driver: Driver) -> str | None:
     """Which knowledge is in the database. Written last, so a half-finished load never counts."""
     records = driver.execute_query("MATCH (r:Release) RETURN r.version AS version").records
     return records[0]["version"] if records else None
 
 
-def load(driver: Driver, knowledge: Knowledge, load_id: str) -> dict[str, int]:
+def load(
+    driver: Driver, knowledge: Knowledge, load_id: str, vectors: Vectors | None = None
+) -> dict[str, int]:
     for statement in SCHEMA:
         driver.execute_query(statement)
     driver.execute_query("CALL db.awaitIndexes(60)")
     driver.execute_query("MATCH (r:Release) DELETE r")
     nodes, edges = node_rows(knowledge), edge_rows(knowledge)
+    if vectors is not None:
+        for rows, found in ((nodes, vectors["items"]), (passages(edges), vectors["passages"])):
+            for row, vector in zip(rows, found, strict=True):
+                row["embedding"] = vector.tolist()
     for batch in _batches(nodes):
         driver.execute_query(NODES, rows=batch, load=load_id)
     for batch in _batches(edges):

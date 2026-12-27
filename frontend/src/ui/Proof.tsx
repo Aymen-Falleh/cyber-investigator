@@ -1,6 +1,7 @@
 import type { Clue, Program, Source } from "@/story/messages";
 import { computer, displayName, readable, seenAs } from "@/story/names";
 import type { Tale } from "@/story/tale";
+import { Methods } from "./Learn";
 
 const time = (iso: string) => new Date(iso).toISOString().slice(11, 19);
 type Place = { file?: string; row?: number };
@@ -35,21 +36,13 @@ function ProgramProof({ program, tale }: { program: Program; tale: Tale }) {
       )}
       <code>{displayName(program.command) || "No command was recorded."}</code>
       {alerts.map((a) => (
-        <p key={a.id} className="alert">
-          {a.title}
-          <Methods clue={a} />
-        </p>
+        <div key={a.id} className="alert">
+          {a.title} <Methods ids={a.techniques.slice(0, 2)} />
+        </div>
       ))}
     </>
   );
 }
-
-const Methods = ({ clue }: { clue: Clue }) =>
-  clue.techniques.slice(0, 2).map((t) => (
-    <Outside key={t} href={`https://attack.mitre.org/techniques/${t.replace(".", "/")}/`}>
-      {t}
-    </Outside>
-  ));
 
 function ClueProof({ clue, tale }: { clue: Clue; tale: Tale }) {
   const host = tale.scene.hosts.length > 1 ? tale.scene.hosts.indexOf(clue.host) : -1;
@@ -63,11 +56,10 @@ function ClueProof({ clue, tale }: { clue: Clue; tale: Tale }) {
         {host >= 0 && `, ${computer(tale.scene, host)}`}
       </p>
       <code>{displayName(clue.sample)}</code>
-      <p className="alert why">
-        {readable(clue.why, tale.scene)}
-        <Methods clue={clue} />
+      <div className="alert why">
+        {readable(clue.why, tale.scene)} <Methods ids={clue.techniques.slice(0, 2)} />
         {clue.author && <small>Detection rule by {clue.author}</small>}
-      </p>
+      </div>
     </>
   );
 }

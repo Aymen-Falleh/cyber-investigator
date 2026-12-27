@@ -1,0 +1,76 @@
+{
+ "lines": {
+  "Two computers. Less than a minute. 1,542 things happened.": {
+   "file": "84a76313ca9a.mp3",
+   "seconds": 5.89
+  },
+  "Almost all of it is ordinary. 39 lines are not.": {
+   "file": "02ee7af35e0e.mp3",
+   "seconds": 3.84
+  },
+  "Seven clues, in the order they were left behind.": {
+   "file": "3a35a5fab054.mp3",
+   "seconds": 3.09
+  },
+  "Four known groups work a little like this.": {
+   "file": "c4c27f0d4a81.mp3",
+   "seconds": 2.41
+  },
+  "Were similar attacks reported? thedfirreport.com describes something similar.": {
+   "file": "3de6a2292b47.mp3",
+   "seconds": 5.61
+  },
+  "What is FIN5? I read what attack.mitre.org says.": {
+   "file": "4da48a322f7d.mp3",
+   "seconds": 3.37
+  },
+  "FIN5 is known for three of these five methods. That proves little.": {
+   "file": "378c758b4c85.mp3",
+   "seconds": 5.06
+  },
+  "Whitefly is known for one of these five methods. That proves little.": {
+   "file": "a99183faf104.mp3",
+   "seconds": 4.27
+  },
+  "Whitefly shares only one scripting step and lacks most observed methods.": {
+   "file": "4040b80626b4.mp3",
+   "seconds": 5.01
+  },
+  "None of them stands out, so I will not name anyone.": {
+   "file": "dfbf4e5669f6.mp3",
+   "seconds": 3.26
+  },
+  "They checked for exposed configuration files on HOST-1, which returned an error.": {
+   "file": "5f4086eae244.mp3",
+   "seconds": 6.08
+  },
+  "They attempted to guess passwords for the login page on HOST-1 multiple times.": {
+   "file": "581606c673d2.mp3",
+   "seconds": 5.8
+  },
+  "They successfully signed in after guessing a password on HOST-1.": {
+   "file": "ca7e8e73ec8d.mp3",
+   "seconds": 4.63
+  },
+  "They performed a database injection attack on the product search page on HOST-1.": {
+   "file": "af2ce7e63453.mp3",
+   "seconds": 6.12
+  },
+  "They read system files outside the website folder on HOST-1.": {
+   "file": "403d2f3f2122.mp3",
+   "seconds": 4.69
+  },
+  "They executed system commands through the tool ping feature on HOST-1.": {
+   "file": "65ccb5d04f55.mp3",
+   "seconds": 5.27
+  },
+  "They read multiple order records one by one on HOST-1.": {
+   "file": "c7b7477c7e39.mp3",
+   "seconds": 4.52
+  },
+  "From 1,542 lines to one story. Now, here is what to do.": {
+   "file": "64f384f9c2cc.mp3",
+   "seconds": 6.27
+  }
+ }
+}

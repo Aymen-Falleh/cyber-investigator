@@ -3,11 +3,16 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useClock } from "@/story/clock";
 import { useCase } from "@/story/open";
+import { useVoice } from "@/story/voice";
 import { CaseFile } from "./CaseFile";
+import { canDraw, NoNight } from "./NoNight";
 import { Opening } from "./Opening";
 import { Controls, doing, Story } from "./Story";
+import { Voice } from "./Voice";
 
-const Night = dynamic(() => import("@/scene/Night").then((m) => m.Night), { ssr: false });
+const Night = dynamic(() => import("@/scene/Night").then((m) => m.Night), {
+  ssr: false,
+});
 const SAMPLES = { shop: "A hacked web shop", apt29: "A company network" };
 const FIRST = "apt29"; // its lights are the sky behind the opening screen
 
@@ -28,6 +33,8 @@ export function Theatre() {
   const [begun, setBegun] = useState(false);
   const [reading, setReading] = useState(false);
   const still = useStill();
+  const [flat, setFlat] = useState(false);
+  const [voice, changeVoice] = useVoice();
   const tale = useClock((s) => s.tale);
   const ended = useClock((s) => !!s.tale?.finished && s.t >= s.tale.length);
   const waiting = useClock((s) => !!file?.live && !s.tale?.finished && s.t >= (s.tale?.length ?? 0));
@@ -47,9 +54,10 @@ export function Theatre() {
   useEffect(() => {
     // Lets the recorder step through the story frame by frame.
     Object.assign(window, { story: useClock });
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!canDraw()) setFlat(true);
     const id = /^#case=([\w-]+)$/.exec(location.hash)?.[1];
     // Reading the address once, when the page opens, is what this effect is for.
-    /* eslint-disable react-hooks/set-state-in-effect */
     if (id) {
       follow(id);
       start();
@@ -83,7 +91,17 @@ export function Theatre() {
   return (
     <main data-begun={begun} data-reading={reading}>
       <div className="sky">
-        {file?.points && tale && <Night key={file.id} points={file.points} tale={tale} still={still} opening={!begun} />}
+        {flat && tale && <NoNight opening={!begun} />}
+        {!flat && file?.points && tale && (
+          <Night
+            key={file.id}
+            points={file.points}
+            tale={tale}
+            still={still}
+            opening={!begun}
+            onLost={() => setFlat(true)}
+          />
+        )}
       </div>
       <p className="mark">CyberInvestigator</p>
       {!begun || failed ? (
@@ -103,12 +121,20 @@ export function Theatre() {
       ) : (
         <>
           {tale && !reading && <Story tale={tale} />}
+          {tale && voice && file?.recording && <Voice tale={tale} recording={file.recording} />}
           {waiting && file && (
             <p className="doing" role="status" data-early={!tale}>
               {doing(file.messages)}
             </p>
           )}
-          {tale && <Controls tale={tale} onFile={() => setReading(true)} onLeave={leave} />}
+          {tale && (
+            <Controls
+              tale={tale}
+              onFile={() => setReading(true)}
+              onLeave={leave}
+              voice={file?.recording ? { on: voice, change: changeVoice } : null}
+            />
+          )}
           {tale?.finished && reading && (
             <CaseFile
               tale={tale}

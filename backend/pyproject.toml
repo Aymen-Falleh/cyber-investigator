@@ -57,5 +57,5 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["lxml.*", "scipy.*", "yaml.*", "networkx.*"]
+module = ["lxml.*", "scipy.*", "yaml.*", "networkx.*", "onnxruntime.*"]
 ignore_missing_imports = true

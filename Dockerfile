@@ -16,6 +16,11 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-ins
 COPY backend/src ./src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY --from=web /web/out ./static
+# The small model that finds sentences by meaning (23 MB, Apache 2.0), checked to be this exact file.
+ADD --chmod=644 --checksum=sha256:e6aa5e656466a73d7c3111e9a3378bd13e5b93af30eaac2b3f13fd56692589a1 \
+    https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/resolve/d8c86521100d3556476a063fc2342036d45c106f/onnx/model_int8.onnx ./embedder/
+ADD --chmod=644 --checksum=sha256:91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854 \
+    https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/resolve/d8c86521100d3556476a063fc2342036d45c106f/tokenizer.json ./embedder/
 RUN useradd --system --uid 10001 app
 USER app
 EXPOSE 8000

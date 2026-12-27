@@ -20,4 +20,5 @@ def test_defence_and_attack_meet_on_the_thing_both_touch(tmp_path):
     [edge] = knowledge.edges
     assert (edge.start, edge.end) == ("D3-C", "T1036.002")
     assert edge.description == "File Check analyzes file metadata, which this method modifies."
+    assert set(knowledge.nodes) == {"D3-C"}  # the other one defends against nothing here
     assert knowledge.nodes["D3-C"].url == "https://d3fend.mitre.org/technique/d3f:Check/"
