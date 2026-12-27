@@ -104,10 +104,23 @@ The 95% intervals of the last row are 0.713 to 0.766 and 0.461 to 0.610. For ord
 
 ## Against a model that gets the raw log
 
-`evals/raw_log.py` gives a model the whole log of the web lab, without any of our rules, and counts
-the steps it finds and the lines it blames wrongly. The app finds 7 of 7 and blames no wrong line,
-but its rules were written with this log. **The model's side is not measured yet.** A recording such
-as APT29 day 1 (196,081 events, 385 MB) does not fit into a model at all.
+`evals/raw_log.py` gives a model the whole log of the web lab (1,542 lines), without any of our rules.
+Three tries with `gemini-3.5-flash-lite`, counted by line number:
+
+| | Attack steps found | Lines blamed wrongly |
+|---|---|---|
+| Model alone, each of 3 tries | 6 of 7 | 0 |
+| CyberInvestigator | 7 of 7 | 0 |
+
+The model missed that the orders of other customers were read one by one. Every such request looks
+normal alone, and only counting shows it.
+
+**What this means**
+- For a small web log, a model alone is nearly as good at finding the attack. The app's lead is one
+  step, and its rules were written with this same log, so the test is kind to the app.
+- It is one log and one small model. A larger model may find all seven.
+- A large log is another matter: APT29 day 1 has 196,081 events and 385 MB, far more than fits into
+  one question to a model. Something has to choose the lines first, and that is what the rules do.
 
 ## Answering questions
 
@@ -116,9 +129,10 @@ general. The same small model (Gemini Flash-Lite) writes for all three.
 
 - **Model alone:** may use everything it knows.
 - **Ordinary RAG:** the same, plus the eight items nearest in meaning.
-- **CyberInvestigator:** may only say what a stored text or a log line proves.
+- **CyberInvestigator:** in the first two tries it could only say what a stored text or a log line
+  proves. That rule has changed since, see below.
 
-A model from another company compares each answer with the fact that a right answer must contain.
+In the first two tries a model from another company compares each answer with the fact that a right answer must contain.
 
 **The first try, 40 questions. The app did not win:**
 
@@ -143,16 +157,47 @@ search: what the question names, what it means, and the links to repairs and def
 
 This time five of the seven wrong answers were empty, and our own check was the cause. The
 second model sometimes returned nothing, which counted as "not proven", and it refused general
-knowledge that was not word for word in its source. Both are changed, and so is the rule behind them. **The effect is not measured
-yet:** the 30 questions for it, in `evals/questions-new.json`, were written before the app saw them.
+knowledge that was not word for word in its source. Both were changed, and general knowledge no longer
+needs a source ([decision 11](decisions/0011-general-knowledge.md)).
 
-**What this means today**
-- For a general question, a model alone is right more often. What it lacks is proof: most of its
-  factual answers came without a working source.
-- The app deleted every sentence without a stored source. That rule cost more than it gave, so it
-  is gone for general knowledge: see [decision 11](decisions/0011-general-knowledge.md).
-- The numbers are small, one question is 2.5 or 5 points, and the marks come from a model that had also
-  checked some sentences of the app.
+**The third try, 30 new questions. Level with the model alone:**
+
+| | Right | Partly | Wrong | Factual answers without a working source |
+|---|---|---|---|---|
+| Model alone | 63% | 33% | 3% | 12 of 26 |
+| Ordinary RAG | 70% | 13% | 17% | 2 of 26 |
+| CyberInvestigator | 63% | 27% | 10% | 3 of 26 |
+
+The judge was hard on the model alone here: read by hand, several of its "partly" answers are right.
+The wrong answers of the app and of RAG had one cause. Both saw the found pages first, and repeated
+them also when they did not answer the question. So the order was turned around: the model answers
+general questions without seeing the log or any page, and a source is looked for afterwards.
+
+**The fourth try, another 30 new questions, read by hand:**
+
+| | Right | Factual answers without a working source |
+|---|---|---|
+| Model alone | 28 of 30 | 18 of 26 |
+| Ordinary RAG | 25 of 30 | 2 of 26 |
+| CyberInvestigator | 26 of 30 | 12 of 26 |
+
+The free limit of the judge ended before it reached the app's answers, so these marks were given by
+the person who built the app, who knew which answer came from where. The judge did mark the other two:
+53% and 47% right, with most of the rest "partly".
+
+Three of the app's four misses were owners who describe something odd, such as "my friends receive
+messages I never wrote". The check took "your account was taken over" for an unproven claim about the
+case. That is repaired and those questions are now answered, but they no longer count as unseen.
+
+**What this means**
+- For general security questions, the app is about as good as the model inside it, **not better**. The
+  numbers are too small to tell the three apart.
+- What it adds are sources that work, for about half of its factual answers, and answers about the
+  reader's own case that point to a log line.
+- In the third and fourth try, `gemini-3.5-flash-lite` also checked the sentences of the app, because
+  the free limit of the other company was used up. `gemini-3.6-flash` was the judge.
+- The questions were asked without a finished report, so "What should I repair first?" was harder for
+  the app than in real use.
 
 ## Suggesting what to check next
 

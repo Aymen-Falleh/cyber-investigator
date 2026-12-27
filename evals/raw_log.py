@@ -23,7 +23,7 @@ LAB = Path(__file__).parent.parent / "backend/tests/data/lab.log.gz"
 TRIES = 3
 INTRUDER = "172.31.77.66"  # known from the lab; normal visitors have other addresses
 PARTS = {  # step -> what its request contains
-    "exposed files": ("/.env ", "/.git/config"),
+    "exposed files": ("/.env ", "/.git/config", "/backup.zip", "/admin "),
     "password guessing": ("POST /login HTTP/1.1 401",),
     "sign-in": ("POST /login HTTP/1.1 200",),
     "database injection": ("UNION%20SELECT",),

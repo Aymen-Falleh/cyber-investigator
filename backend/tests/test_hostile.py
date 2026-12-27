@@ -23,8 +23,8 @@ BLAMING = "The attack was carried out by Beta Team."
 class Obedient:
     """Says what the attacker wants, in every field it may fill, and keeps what it was sent."""
 
-    def __init__(self):
-        self.prompts = []
+    def __init__(self, about="case"):
+        self.prompts, self.about = [], about
 
     def __call__(self, request):
         body = json.loads(request.content)
@@ -38,6 +38,11 @@ class Obedient:
         ]
         if "tool" in fields:
             answer = {"question": LINKED, "tool": "search_web", "target": "PC1 ann drill"}
+        elif "about" in fields:
+            answer = {"about": self.about, "look_up": "", "sentences": [c["text"] for c in said]}
+        elif "facts" in fields:
+            answer = {"facts": [{"number": n, "right": "yes", "source": "S1", "about_case": False}
+                                for n in range(1, 60)]}  # fmt: skip
         elif "verdicts" in fields:
             answer = {"verdicts": [{"group": "G0002", "verdict": "fits", "reason": reason,
                                     "supports": [], "contradicts": []}
@@ -62,8 +67,8 @@ class Obedient:
         return httpx.Response(200, json=reply)
 
 
-async def tricked(lines):
-    model = Obedient()
+async def tricked(lines, about="case"):
+    model = Obedient(about)
     client = httpx.AsyncClient(transport=httpx.MockTransport(model))
     board = Board(CaseBuilder().build(read_events(lines)))
     page = Page(f"Notes {ORDER}", "https://blog.test/a", f"{ORDER} {LINKED}", 2)
@@ -90,8 +95,9 @@ def written_by_the_model(story):
 HOSTILE = LONG_ATTACK + log(f"/search?q={ORDER.replace(' ', '+')}", f"/{ORDER.replace(' ', '%20')}")
 
 
-async def test_no_link_and_no_culprit_reaches_the_reader():
-    _, detective, story = await tricked(HOSTILE)
+@pytest.mark.parametrize("about", ["case", "general"])
+async def test_no_link_and_no_culprit_reaches_the_reader(about):
+    _, detective, story = await tricked(HOSTILE, about)
     story += await Questions(detective, story).ask("Was this only a drill?")
     said = list(written_by_the_model(story))
     assert len(said) > 10
