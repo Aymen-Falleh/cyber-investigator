@@ -10,6 +10,7 @@ from cyberinv.investigate.models import (
     Models,
     ModelsUnavailable,
     Provider,
+    _others_first,
     strict_schema,
 )
 
@@ -115,3 +116,29 @@ async def test_a_model_that_hangs_is_asked_last_from_then_on():
     await models.ask(Word, "s", "one")
     await models.ask(Word, "s", "two")
     assert [host.split(".")[-2] for host in asked] == ["googleapis", "groq", "groq"]
+
+
+async def test_a_model_without_quota_is_not_asked_again_until_it_may_be():
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.host)
+        if "google" in request.url.host:
+            return httpx.Response(429, headers={"retry-after": "300"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"word": "yes"}'}}]})
+
+    class Word(BaseModel):
+        word: str
+
+    chain = [Provider("gemini", "a", SecretStr("k")), Provider("groq", "b", SecretStr("k"))]
+    models = Models(chain, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    for question in ("one", "two"):
+        await models.ask(Word, "s", question)
+    assert len(asked) == 3
+
+
+def test_a_sentence_is_checked_by_another_company_first_and_its_writer_last():
+    key = SecretStr("k")
+    names = (("gemini", "lite"), ("gemini", "flash"), ("groq", "big"), ("groq", "small"))
+    chain = [Provider(kind, name, key) for kind, name in names]
+    assert [p.model for p in _others_first(chain)] == ["big", "small", "flash", "lite"]

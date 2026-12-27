@@ -56,6 +56,9 @@ main[data-begun="false"] .sky::after { inset: 0 auto 0 0; height: auto; width: 6
 .opening[data-over="true"] h1 { color: var(--clue); }
 .choices { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.5rem 0; }
 .choices button { padding: 0.85rem 1.5rem; }
+.solved { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; }
+.solved button { color: var(--paper); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--clue); padding: 0.25rem 0; }
+.solved button:hover { color: var(--clue); }
 
 .main {
   padding: 0.6rem 1.1rem; background: var(--clue); color: var(--night); font-weight: 650;
@@ -231,6 +234,7 @@ main[data-begun="false"] .sky::after { inset: 0 auto 0 0; height: auto; width: 6
 .repairs > li { padding: 1.25rem 0; border-top: 1px solid var(--fold); }
 .repairs h3 { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; margin-bottom: 0.35rem; max-width: 34em; text-wrap: balance; }
 .repairs li ol { list-style: decimal; padding-left: 1.25rem; margin: 0.6rem 0; }
+.repairs a { font-size: 0.875rem; color: var(--ink); text-decoration-color: var(--stamp); text-underline-offset: 3px; }
 .repairs li li { padding: 0.15rem 0; }
 .repairs figure { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1rem; margin: 1rem 0; align-items: baseline; }
 .repairs figcaption { font-size: 0.875rem; color: var(--pencil); }

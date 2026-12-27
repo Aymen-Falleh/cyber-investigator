@@ -22,7 +22,8 @@ GUIDE = f"""{RULES}
 
 The report is finished. Now answer one question from the person whose system this is.
 - Answer in the language of the question, in plain words, with 1 to 5 short sentences.
-- Say the answer first. Then the reason, then what to do, if that helps.
+- Say the answer first, starting with yes or no when that is the question.
+  Then the reason, then what to do, if that helps.
 - A sentence about this case needs the ids of clues or programs. General advice needs S ids.
 - If the log cannot show the answer, set cannot_tell and use the sentences to say what it does show.
 - If a fact is missing here, fill look_up with general words, never with names from the log.
@@ -62,6 +63,7 @@ class Questions:
         who, board = self.investigator, self.investigator.board
         if who.models:
             who.models.budget = who.models.calls + CALLS_EACH
+            who.models.patience = 3.0  # someone is waiting for this answer
         asked = brief(board.case.redactor.text(question), MAX_WORDS)
         found = who.tools.search_knowledge(asked).found
         try:

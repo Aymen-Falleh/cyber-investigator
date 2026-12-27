@@ -33,3 +33,23 @@ Half of each report's steps are hidden, along with its whole group. Ten suggesti
 ## Resemblance on a real log
 
 **It did not find the intended group.** On the APT29 recording, APT29 ranks between 62nd and 85th, depending on which clues are used. Matching works far better on techniques listed in written reports than on techniques raised by detection rules. The app therefore names a group only when it clearly leads, which it does not here: see [decision 5](decisions/0005-when-to-name-a-group.md).
+
+## The web lab
+
+[The lab](../lab/README.md) is a shop with five known weaknesses. The log holds 1,542 lines from normal
+visitors and one intruder. The true story is in [answers.md](../lab/answers.md).
+
+| | At first | Now |
+|---|---|---|
+| Steps found, of 7 | 6 | 7 |
+| Clues that pointed at a normal visitor | 1 | 0 |
+| Same attack counted twice (proxy and app log) | 6 | 0 |
+| Named a culprit | no | no |
+
+- The missed step was reading other customers' orders. It had been left without a rule on purpose.
+  Its rule came later, so "7 of 7" is a regression test, **not** a measure of unseen attacks.
+- The clue against a normal visitor came from ten mistyped passwords from one address. The rule did
+  not change; the visitors of the lab now make fewer mistakes. A busy office behind one address
+  could still cause this clue, which counts as weak.
+- With the repairs switched on, all five weaknesses were closed and every attack on them failed.
+  The shop and its repairs were written by the same author as the app.

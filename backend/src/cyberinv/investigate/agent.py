@@ -348,7 +348,7 @@ class Investigator:
         used = self.models.used if self.models else []
         tell(
             Finished(
-                answer=answer,
+                answer=self._certain(answer),
                 summary=summary,
                 unknown=[brief(item) for item in unknown[:5]],
                 dropped=dropped,
@@ -565,6 +565,11 @@ class Investigator:
                 limits=self._limits(),
             )
         )
+
+    def _certain(self, answer: Answer) -> Answer:
+        """A web log shows what was asked and answered. It cannot prove what happened inside."""
+        only_requests = set(self.board.case.kinds) <= {"web", "text"}
+        return "probably" if answer == "yes" and only_requests else answer
 
     def _limits(self) -> list[str]:
         case, limits = self.board.case, []

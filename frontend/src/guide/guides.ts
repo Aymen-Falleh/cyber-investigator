@@ -221,7 +221,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: "List past sign-ins",
-        why: "Compare the addresses and times with your own.",
+        why: "Compare the addresses and times with your own. Newer systems no longer have this command. If it is not found, skip it: the log above holds the sign-ins too.",
         command: "last -F > past-sign-ins.txt",
         source: man("last"),
         only: ["signin", "changed", "leak", "check"],

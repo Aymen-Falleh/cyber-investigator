@@ -9,5 +9,7 @@
 | Command injection, runs `id` and `ls` | CWE-78 | `GET /tools/ping?host=` | no shell, addresses only |
 | Reads the orders of other customers, one by one | CWE-639 | `GET /api/orders/{id}` | owner only |
 
-The last one was chosen **before** any detection rule for it existed. It tests what the app does with
-an attack it was not prepared for.
+The last one was chosen **before** any detection rule for it existed, to see what the app does with an
+attack it was not prepared for. Result of that first run: the other steps were found, and this one was
+**missed**. The rule "Reading records one by one" was written afterwards, so finding it now proves
+nothing about unseen attacks.

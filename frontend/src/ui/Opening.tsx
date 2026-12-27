@@ -6,11 +6,13 @@ type Health = { status: string; models: string[]; web_search: boolean } | null;
 
 export function Opening({
   onLog,
+  samples,
   onSample,
   problem,
 }: {
   onLog: (files: File[]) => Promise<string | null>;
-  onSample: () => void;
+  samples: Record<string, string>;
+  onSample: (name: string) => void;
   problem: string | null;
 }) {
   const [health, setHealth] = useState<Health | "waiting">("waiting");
@@ -66,9 +68,6 @@ export function Opening({
         <button type="button" className="main" disabled={offline || sending} onClick={() => input.current?.click()}>
           {sending ? "Opening the log" : "Check my log"}
         </button>
-        <button type="button" className="plain" onClick={onSample}>
-          Watch a solved case
-        </button>
         <button type="button" className="plain" onClick={() => setGuide(true)}>
           I have no log yet
         </button>
@@ -83,10 +82,18 @@ export function Opening({
           }}
         />
       </div>
+      <p className="solved">
+        Or watch a solved case:
+        {Object.entries(samples).map(([name, title]) => (
+          <button key={name} type="button" onClick={() => onSample(name)}>
+            {title}
+          </button>
+        ))}
+      </p>
       <p className="fine">
         {offline
           ? "Checking your own log needs the app to run on your computer. See the README to start it."
-          : "Text, Windows .evtx, .zip or .tar.gz, up to 200 MB, one file or several. The log stays on this computer. AI models only see the suspicious lines, with names, addresses and passwords replaced. The solved case is a real recording of a staged attack."}
+          : "Text, Windows .evtx, .zip or .tar.gz, up to 200 MB, one file or several. The log stays on this computer. AI models only see the suspicious lines, with names, addresses and passwords replaced. The solved cases are real investigations of staged attacks."}
         {health && health !== "waiting" && health.models.length === 0 && " No AI key is set, so you get a shorter report."}
       </p>
     </section>
