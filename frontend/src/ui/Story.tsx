@@ -20,6 +20,7 @@ export function doing(messages: Message[]): string {
   const last = messages.findLast((m) => ["reading", "scene", "stage", "check"].includes(m.type));
   if (last?.type === "reading") return `Reading the log: ${last.events.toLocaleString("en")} lines so far`;
   if (last?.type === "check") return last.question;
+  if (last?.type === "scene") return "Getting the knowledge ready. Only the first start takes a minute";
   if (last?.type === "stage") return STAGES[last.stage];
   return "Opening the log";
 }

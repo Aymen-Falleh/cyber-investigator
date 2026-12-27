@@ -57,7 +57,12 @@ SET r.description = row.description,
 
 def connect(settings: Settings) -> Driver:
     auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
-    return GraphDatabase.driver(settings.neo4j_uri, auth=auth)
+    # On a first start the graph is empty, and the database would warn about every label.
+    return GraphDatabase.driver(
+        settings.neo4j_uri,
+        auth=auth,
+        notifications_min_severity="OFF",
+    )
 
 
 def _batches(rows: Sequence[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:
