@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from cyberinv.investigate.case import Case
+from cyberinv.investigate.case import ASKED, Case
 from cyberinv.investigate.story import Claim, Program, SourceFound
 
 MAX_PROCESSES = 60
@@ -21,6 +21,20 @@ RUNS = re.compile(
     r"|[|`]|\$\(|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|sh|ru|cn|xyz|top|info|dev|app)\b(?:/\S*)?",
     re.I,
 )
+# Reasons and importance are never in a log line. Models like to add both to a story.
+MORE = re.compile(
+    r"\b(?:sensitive|confidential|valuable|private files|for persistence)\b"
+    r"|\b(?:to|and) (?:hide|cover up|cover|conceal|erase|avoid|evade) (?:\w+ )?"
+    r"(?:tracks?|traces?|detection|presence|activity)\b",
+    re.I,
+)
+# Alerts show that a program reached for passwords. No log line shows that it got them.
+GOT = re.compile(
+    r"\b(?:stole|stolen|steal|extract\w*|harvest\w*|dumped|obtained|captured|copied|got|took|read)"
+    r"\b[^.]{0,40}\b(?:passwords|credentials?|hashes)\b(?! (?:file|page|tool|dump))",
+    re.I,
+)
+UNSURE = re.compile(r"\b(?:not|no|never|whether|if|may|might|could|cannot|tried)\b|n't\b", re.I)
 BLAME = re.compile(
     r"\b(?:was|were|is|are)\s+"
     r"(?:(?:done|carried out|performed|conducted|committed|launched)\s+)?by\b"
@@ -95,7 +109,9 @@ class Board:
         """One proof as a reader needs to see it."""
         if clue := self.case.clue(proof):
             place = f" on {clue.host}" if clue.host else ""
-            return f"{proof} (log, {clue.count} times{place}): {clue.title}. {clue.sample}"
+            asked = f" {ASKED}" if clue.nobody else ""
+            many = f"{clue.count} times{place}"
+            return f"{proof} (log, {many}): {clue.title}.{asked} {clue.sample}"
         if exhibit := self.exhibits.get(proof):
             return f"{proof} (program start in the log): {exhibit.name} {exhibit.command}"
         if action := self.actions.get(proof):
@@ -111,6 +127,13 @@ class Board:
     def speaks_out_of_turn(text: str) -> bool:
         """Links and blame are never the model's to write, also outside of claims."""
         return bool(LINK.search(text) or BLAME.search(text))
+
+    @classmethod
+    def assumes(cls, question: str) -> bool:
+        """An open question must not treat as settled what the log never showed."""
+        return cls.speaks_out_of_turn(question) or bool(
+            GOT.search(question) or MORE.search(question)
+        )
 
     def _advice(self, claim: Claim) -> str | None:
         """Text in a log must never become an instruction, so advice needs a published page."""
@@ -133,6 +156,8 @@ class Board:
             return "only one unverified site says this"
         if LINK.search(claim.text):
             return "contains a link"
+        if any(re.search(rf"\b{re.escape(p)}\b", claim.text) for p in claim.proof):
+            return "mentions one of our ids, which means nothing to a reader"
         if claim.section == "do" and (problem := self._advice(claim)):
             return problem
         # Case matters: many tools share a name with an ordinary word, such as Net or Play.
@@ -158,6 +183,16 @@ class Board:
             if key.lower() in words or any(name.lower() in words for name in known_as):
                 continue
             return f"{key} is not in its proof"
-        if claim.section == "happened" and all(p.startswith("S") for p in claim.proof):
-            return "says what happened without a line from the log"
+        if claim.section == "happened":
+            if all(p.startswith("S") for p in claim.proof):
+                return "says what happened without a line from the log"
+            clues = [clue for p in claim.proof if (clue := self.case.clue(p))]
+            if clues and all(clue.nobody for clue in clues):
+                return "the log does not show who did this"
+            if GOT.search(claim.text) and not UNSURE.search(claim.text):
+                return "the log shows they went after passwords, not that they got them"
+            if (more := MORE.search(claim.text)) and not any(
+                more[0].lower() in clue.sample.lower() for clue in clues
+            ):
+                return f"'{more[0]}' is a guess, the log does not show it"
         return None

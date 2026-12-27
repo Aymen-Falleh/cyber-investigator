@@ -98,3 +98,22 @@ def test_alerts_count_as_a_break_in_only_when_they_support_each_other():
     assert build([windows(1), windows(5), windows(9)], Alerts()).supported
     far = [windows(1), windows(5), windows(9).replace("T10", "T19")]
     assert not build(far, Alerts()).supported
+
+
+class SameAlert:
+    def detect(self, events):
+        for event in events:
+            yield SigmaHit(event, RuleInfo("1", "Defender switched off", "high", (), "", (), ""))
+
+
+def test_a_setting_that_defender_wrote_itself_is_blamed_on_nobody():
+    def change(writer):
+        return json.dumps(
+            {"EventID": 13, "Image": writer, "TargetObject": "HKLM\\X", "Details": "1"}
+        )
+
+    own = change(r"C:\Program Files\Windows Defender\MsMpEng.exe")
+    [clue] = build([own], SameAlert()).clues
+    assert clue.nobody and clue.weight == "medium" and "does not show who" in clue.why
+    [clue] = build([own, change(r"C:\Windows\System32\reg.exe")], SameAlert()).clues
+    assert not clue.nobody and clue.weight == "strong" and clue.count == 2

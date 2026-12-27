@@ -8,7 +8,7 @@ Fixed unless the last section says otherwise.
 | Round | How |
 |---|---|
 | First install | A clean copy, only the README, no keys. Now runs on every change: `make smoke` |
-| Log guides | The Docker and Nginx guides followed word for word on real local services |
+| Log guides | The Docker, Nginx and Linux guides followed word for word on real local services |
 | Site owner without logs | "I have no log yet", Vercel, "Earlier", in the browser |
 | Doubting analyst | Live case, opens proofs, asks awkward questions, in two languages |
 | Developer without keys | Full case with rules and graph only |
@@ -16,6 +16,7 @@ Fixed unless the last section says otherwise.
 | Trying to break it | Zip bomb, nested and damaged archives, wrong files, endless lines, hidden instructions in the log and in web pages, refresh during a case, database and search stopped |
 | Real public logs | Web, SSH and Linux logs from servers that the app had never seen |
 | Repairs | The lab shop attacked again with the repairs on: every attack failed |
+| Recorded cases | Every sentence about what happened read next to its log lines, by hand |
 | Accessibility | axe-core on ten states, keyboard, reduced motion, phone and laptop sizes |
 | Two outside reviews | One of the page (17 faults), one of the engine (20 faults), by readers who had not written the code |
 
@@ -32,7 +33,9 @@ Fixed unless the last section says otherwise.
 | Passwords and names could reach a model | Some spellings, such as `--password x` and `%40`, were not recognised | Recognised, and tested |
 | Text in a log could become advice ("run this command") | Advice was not checked | Advice needs a published source or an action of the report |
 | A sentence that the second model skipped was kept | Missing answers counted as "yes" | They count as "no" |
-| The report could leave out "what may come next" | The model forgot it | Filled from the graph |
+| The recorded company case said "they disabled security monitoring". Windows Defender had written that setting itself, and the log does not show who asked for it | An alert says what changed. The report added who | Such lines are marked "the log does not show who did this", and code refuses to blame anyone for them |
+| "They read passwords", "sensitive files", "to hide their tracks": more than the log shows | The model tells a good story, and the second model let it pass | Code refuses these claims, and the model gets one chance to say only what is shown |
+| The report could leave out "what may come next" | The model stopped after the first list | One list per question, and the graph fills in what is still missing |
 | "What should I do first?" was sometimes not answered | An answer could not cite the report's own actions | It can |
 | Another website could have used the app | Only one browser header was checked | Host and origin are checked |
 | A library sent usage data | On by default | Off, and tested |

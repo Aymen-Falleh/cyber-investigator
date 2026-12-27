@@ -15,6 +15,7 @@ from pathlib import Path
 VOICE = Path(__file__).parent.parent / "frontend/public/voice"
 GIF_SHOTS = ("the scene", "the noise goes out", "follow the light", "the jump")
 GIF_WIDTH, GIF_RATE, GIF_LIMIT = 800, 15, 10_000_000
+GIF_SPEED = 1.8  # a reader of the README decides in seconds
 PAUSE = 0.25  # before the voice starts, so the picture comes first
 
 
@@ -54,7 +55,7 @@ def cut_gif(film: Path, notes: dict, out: Path) -> None:
     for quality in (90, 80, 70, 60, 50):
         with tempfile.TemporaryDirectory() as folder:
             run("ffmpeg", "-loglevel", "error", "-i", film, "-vf",
-                f"select='{keep}',setpts=N/FRAME_RATE/TB,fps={GIF_RATE},scale={GIF_WIDTH}:-1:flags=lanczos",
+                f"select='{keep}',setpts=N/FRAME_RATE/TB/{GIF_SPEED},fps={GIF_RATE},scale={GIF_WIDTH}:-1:flags=lanczos",
                 f"{folder}/%05d.png")  # fmt: skip
             frames = sorted(Path(folder).glob("*.png"))
             run(

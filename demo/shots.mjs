@@ -46,7 +46,7 @@ export const SHOTS = [
   {
     name: "the proof",
     seconds: 5.4,
-    start: () => (stage.cut(), stage.goTo("LSASS process memory")),
+    start: () => (stage.cut(), stage.goTo("passwords Windows keeps in memory")),
   },
   {
     name: "the case file",

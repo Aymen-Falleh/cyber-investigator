@@ -101,7 +101,10 @@ def scripted(claims, verdict="fits", refuse="", fix="", group="G0001"):
         else:
             first = {"section": "happened", "text": "Your site was attacked.", "proof": ["E1"],
                      "priority": "now"}  # fmt: skip
-            answer = {"answer": "yes", "summary": first, "claims": [first, *claims], "unknown": []}
+            answer = {"answer": "yes", "summary": first, "unknown": []} | {
+                section: [c for c in (first, *claims) if c["section"] == section]
+                for section in ("happened", "next", "do")
+            }
         reply = {"candidates": [{"content": {"parts": [{"text": json.dumps(answer)}]}}]}
         return httpx.Response(200, json=reply)
 

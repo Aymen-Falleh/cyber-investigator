@@ -36,33 +36,33 @@
    "file": "dfbf4e5669f6.mp3",
    "seconds": 3.26
   },
-  "The intruder started execution on HOST-4 using a file with a reversed name.": {
-   "file": "36eb4bdb5b4e.mp3",
-   "seconds": 5.93
+  "They started a disguised program with a reversed name on HOST-4.": {
+   "file": "2e21d453badb.mp3",
+   "seconds": 4.8
   },
-  "They bypassed User Account Control on HOST-4 using DelegateExecute.": {
-   "file": "a751cd2cdfe9.mp3",
-   "seconds": 5.48
+  "They bypassed User Account Control to gain higher privileges on HOST-4.": {
+   "file": "5ecc9e256b4a.mp3",
+   "seconds": 5.65
   },
-  "They dropped credential dumping tools into the downloads folder on HOST-4.": {
-   "file": "2dc4be2b02cb.mp3",
-   "seconds": 5.23
+  "They dropped credential dumping tools onto HOST-4.": {
+   "file": "85babcf50937.mp3",
+   "seconds": 3.69
   },
-  "A startup folder file write alert occurred for a shortcut via PowerShell on HOST-4.": {
-   "file": "7e608b5bcc03.mp3",
-   "seconds": 6.51
+  "They went after the passwords Windows keeps in memory on HOST-4.": {
+   "file": "e92589754e7f.mp3",
+   "seconds": 4.54
   },
-  "PowerShell on HOST-4 reached into the LSASS process memory.": {
-   "file": "e131b79efd5f.mp3",
-   "seconds": 4.82
+  "They went after the passwords Windows keeps in memory on HOST-2.": {
+   "file": "53d58c3909b9.mp3",
+   "seconds": 4.57
   },
-  "They accessed LSASS and other processes on HOST-2 through Windows Remote Management.": {
-   "file": "e1cad22845d5.mp3",
-   "seconds": 6.49
+  "They used remote execution to connect from HOST-4 to HOST-2.": {
+   "file": "4e7f4c4d76c2.mp3",
+   "seconds": 5.14
   },
-  "They used PsExec to execute commands remotely from HOST-4 to HOST-2.": {
-   "file": "a178f9ed13e5.mp3",
-   "seconds": 6.46
+  "They compressed files into a password-protected archive on HOST-2.": {
+   "file": "283614889c69.mp3",
+   "seconds": 5.1
   },
   "From 196,081 lines to one story. Now, here is what to do.": {
    "file": "7851db59a71f.mp3",
