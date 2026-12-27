@@ -1,10 +1,19 @@
-.PHONY: up down check check-backend check-frontend
+LAB = docker compose -f lab/compose.yaml
+
+.PHONY: up down lab check check-backend check-frontend
 
 up:            ## Build and start everything
 	docker compose up -d --build --wait
 
 down:          ## Stop, keeping the graph
 	docker compose down
+
+lab:           ## Attack our own weak shop on a closed network and save lab.log
+	$(LAB) up --build --detach --wait shop proxy
+	$(LAB) run --rm visitors
+	$(LAB) run --rm intruder
+	$(LAB) logs --timestamps --no-color shop proxy > lab.log
+	$(LAB) down
 
 check:         ## All checks, both sides at once
 	@$(MAKE) -j2 check-backend check-frontend
