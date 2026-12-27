@@ -8,7 +8,7 @@ Fixed unless the last section says otherwise.
 | Round | How |
 |---|---|
 | First install | A clean copy, only the README, no keys. Now runs on every change: `make smoke` |
-| Log guides | The Docker and Nginx guides followed word for word on real local services |
+| Log guides | The Docker, Nginx and Linux guides followed word for word on real local services |
 | Site owner without logs | "I have no log yet", Vercel, "Earlier", in the browser |
 | Doubting analyst | Live case, opens proofs, asks awkward questions, in two languages |
 | Developer without keys | Full case with rules and graph only |
