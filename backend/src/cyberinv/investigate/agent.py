@@ -39,6 +39,7 @@ from cyberinv.investigate.web import Web
 from cyberinv.knowledge.ranking import CLEAR_LEAD, MIN_EVIDENCE, SLIGHT_LEAD, lead
 
 MAX_CHECKS, MIN_CHECKS, MAX_THEORIES, MAX_CLUES = 10, 4, 4, 40
+SURE = 3  # strong clues after which a model cannot call the evidence too thin
 MUST_RUN = ("evict", "defences", "repair", "next_steps")
 
 RULES = """You are a careful digital investigator. You explain a possible break-in to its owner.
@@ -241,7 +242,10 @@ class Investigator:
                 state, "compare_group", left[0], f"Does {self.library.name(left[0])} fit better?"
             )
             return state
-        await self._run(state, choice.tool, choice.target, choice.question)
+        question = choice.question
+        if self.board.speaks_out_of_turn(question):
+            question = "What else explains this?"
+        await self._run(state, choice.tool, choice.target, question)
         return state
 
     async def _finish_checks(self, state: State) -> State:
@@ -274,7 +278,7 @@ class Investigator:
             reply = await self._ask(Verdicts, self._challenge_prompt(state))
             for verdict in reply.verdicts:
                 group = self._meant(verdict.group)
-                if group in known:
+                if group in known and not self.board.speaks_out_of_turn(verdict.reason):
                     known.discard(group)
                     judged.append(
                         TheoryJudged(
@@ -329,7 +333,7 @@ class Investigator:
             if not any(claim.section == "happened" for claim in kept):
                 raise ModelsUnavailable
             answer: Answer = draft.answer
-            unknown = draft.unknown
+            unknown = [u for u in draft.unknown if not self.board.speaks_out_of_turn(u)]
             summary = next(c.text for c in kept if c.section == "happened")
             if opening in kept:
                 kept.remove(opening)
@@ -596,7 +600,11 @@ class Investigator:
 
     def _certain(self, answer: Answer) -> Answer:
         """A web log shows what was asked and answered. It cannot prove what happened inside."""
-        only_requests = set(self.board.case.kinds) <= {"web", "text"}
+        case = self.board.case
+        # A log can hold a sentence such as "this was a drill". It must not talk the answer down.
+        if answer == "not-enough" and sum(c.weight == "strong" for c in case.clues) >= SURE:
+            return "probably"
+        only_requests = set(case.kinds) <= {"web", "text"}
         return "probably" if answer == "yes" and only_requests else answer
 
     def _limits(self) -> list[str]:
@@ -640,12 +648,12 @@ class Investigator:
         clues = sorted(case.clues, key=lambda c: (ORDER[c.weight], c.lines[0]))[:MAX_CLUES]
         lines = [f"{c.id} {c.first:%H:%M:%S} " if c.first else f"{c.id} " for c in clues]
         body = "\n".join(
-            f"{start}{c.weight} x{c.count} {c.host} {c.title} "
+            f"{start}{c.weight} x{c.count} {brief(c.host, 60)} {c.title} "
             f"[{' '.join((*c.techniques, c.weakness)).strip()}] {brief(c.sample, 130)}"
             for start, c in zip(lines, clues, strict=True)
         )
         programs = "\n".join(
-            f"{e.id}{f' started by {e.parent}' if e.parent else ''} {e.name}: "
+            f"{e.id}{f' started by {e.parent}' if e.parent else ''} {brief(e.name, 60)}: "
             f"{brief(e.command, 110)}"
             for e in list(self.board.exhibits.values())[:45]
         )

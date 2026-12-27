@@ -39,7 +39,7 @@ WINDOWS_ONLY = re.compile(
 WINDOWS = re.compile(r"windows|powershell|\.exe\b|HK(?:LM|CU|U)\\", re.I)
 STOLEN = ("T1003", "T1056", "T1110", "T1552", "T1555", "T1557")  # passwords or keys were taken
 PHASES: dict[str, Phase] = {"Eliminate": "remove", "Refresh": "reset"}
-MARK = re.compile(r"</?\s*(?:log|web)\s*>", re.I)  # text must not end its own quotation
+MARK = re.compile(r"<\s*/?\s*(?:log|web)\b[^>]{0,40}>", re.I)  # text must not end its own quotation
 
 
 def brief(text: str, limit: int = SHORT) -> str:
