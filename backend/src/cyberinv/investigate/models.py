@@ -1,0 +1,196 @@
+"""Ask a language model for a structured answer: Gemini first, Groq if that fails.
+
+Free tiers are small, so every answer is cached and each case has a fixed number of calls.
+If no model can answer, the caller gets ModelsUnavailable and finishes without one.
+"""
+
+import asyncio
+import hashlib
+import json
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal, TypeVar
+
+import httpx
+from pydantic import BaseModel, SecretStr, ValidationError
+
+from cyberinv.config import Settings
+
+log = logging.getLogger(__name__)
+Answer = TypeVar("Answer", bound=BaseModel)
+
+GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GROQ = "https://api.groq.com/openai/v1/chat/completions"
+LONGEST_WAIT = 20.0  # seconds; a longer wait means the quota is gone, so move on
+MAX_OUTPUT = 4000
+
+
+class ModelsUnavailable(Exception):
+    """No model could answer. The case continues with rules and the graph alone."""
+
+
+class BudgetSpent(ModelsUnavailable):
+    """This case has used all its model calls."""
+
+
+class _Busy(Exception):
+    def __init__(self, wait: float) -> None:
+        self.wait = wait
+
+
+@dataclass(frozen=True, slots=True)
+class Provider:
+    kind: Literal["gemini", "groq"]
+    model: str
+    key: SecretStr
+
+
+def providers(settings: Settings) -> list[Provider]:
+    found = []
+    if settings.gemini_api_key.get_secret_value():
+        found += [
+            Provider("gemini", name, settings.gemini_api_key) for name in settings.gemini_models
+        ]
+    if settings.groq_api_key.get_secret_value():
+        found += [Provider("groq", name, settings.groq_api_key) for name in settings.groq_models]
+    return found
+
+
+def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """The schema with references written out and every field required, as both APIs accept."""
+    whole = model.model_json_schema()
+    shared = whole.pop("$defs", {})
+
+    def tidy(node: Any) -> Any:
+        if isinstance(node, list):
+            return [tidy(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:
+            return tidy(shared[node["$ref"].rsplit("/", 1)[-1]])
+        clean = {
+            key: tidy(value)
+            for key, value in node.items()
+            if key not in ("default", "title") or isinstance(value, dict)
+        }
+        if clean.get("type") == "object" and "properties" in clean:
+            clean["required"] = list(clean["properties"])
+            clean["additionalProperties"] = False
+        return clean
+
+    result: dict[str, Any] = tidy(whole)
+    return result
+
+
+@dataclass(slots=True)
+class Models:
+    chain: Sequence[Provider]
+    client: httpx.AsyncClient
+    cache: Path | None = None
+    budget: int = 16
+    calls: int = 0
+    used: list[str] = field(default_factory=list)  # which model gave each answer
+
+    async def ask(
+        self, answer: type[Answer], system: str, question: str, *, other: bool = False
+    ) -> Answer:
+        """`other` starts with the last provider, so a different model can check the first."""
+        schema = strict_schema(answer)
+        chain = list(reversed(self.chain)) if other else list(self.chain)
+        stored = self._stored(chain, system, question, schema)
+        if stored and stored.exists():
+            saved = json.loads(stored.read_text(encoding="utf-8"))
+            self.used.append(saved["model"])
+            return answer.model_validate(saved["answer"])
+
+        for provider in chain:
+            for attempt in range(2):
+                if self.calls >= self.budget:
+                    raise BudgetSpent
+                self.calls += 1
+                try:
+                    text = await self._send(provider, system, question, schema)
+                    result = answer.model_validate_json(text)
+                except _Busy as busy:
+                    if attempt or busy.wait > LONGEST_WAIT:
+                        break
+                    await asyncio.sleep(busy.wait)
+                except (httpx.HTTPError, ValidationError, KeyError, IndexError) as error:
+                    # Only the kind of error: messages can contain log text.
+                    log.warning("%s failed: %s", provider.model, type(error).__name__)
+                    break
+                else:
+                    self.used.append(provider.model)
+                    if stored:
+                        stored.parent.mkdir(parents=True, exist_ok=True)
+                        saved = {"model": provider.model, "answer": result.model_dump(mode="json")}
+                        stored.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+                    return result
+        raise ModelsUnavailable
+
+    def _stored(
+        self, chain: list[Provider], system: str, question: str, schema: dict[str, Any]
+    ) -> Path | None:
+        if self.cache is None:
+            return None
+        text = json.dumps([[p.model for p in chain], system, question, schema])
+        return self.cache / f"{hashlib.sha256(text.encode()).hexdigest()}.json"
+
+    async def _send(
+        self, provider: Provider, system: str, question: str, schema: dict[str, Any]
+    ) -> str:
+        key = provider.key.get_secret_value()
+        body: dict[str, Any]
+        if provider.kind == "gemini":
+            url, headers = GEMINI.format(model=provider.model), {"x-goog-api-key": key}
+            body = {
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": question}]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "responseJsonSchema": schema,
+                    "maxOutputTokens": MAX_OUTPUT,
+                },
+            }
+        else:
+            url, headers = GROQ, {"Authorization": f"Bearer {key}"}
+            body = {
+                "model": provider.model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": question},
+                ],
+                "max_completion_tokens": MAX_OUTPUT,
+                "reasoning_effort": "low",
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": "answer", "strict": True, "schema": schema},
+                },
+            }
+        reply = await self.client.post(url, headers=headers, json=body)
+        if reply.status_code in (429, 503):
+            raise _Busy(_wait(reply))
+        reply.raise_for_status()
+        data = reply.json()
+        if provider.kind == "gemini":
+            parts = data["candidates"][0]["content"]["parts"]
+            return "".join(part.get("text", "") for part in parts if not part.get("thought"))
+        return str(data["choices"][0]["message"]["content"])
+
+
+def _wait(reply: httpx.Response) -> float:
+    """How long the service asks us to wait, from the header or Gemini's error details."""
+    if header := reply.headers.get("retry-after"):
+        try:
+            return float(header)
+        except ValueError:
+            return LONGEST_WAIT + 1
+    try:
+        for detail in reply.json()["error"]["details"]:
+            if "retryDelay" in detail:
+                return float(str(detail["retryDelay"]).rstrip("s"))
+    except (ValueError, KeyError, TypeError):
+        pass
+    return 2.0 if reply.status_code == 503 else LONGEST_WAIT + 1

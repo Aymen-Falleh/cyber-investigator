@@ -25,3 +25,11 @@ Measured results, including weak ones. More are added as parts are finished.
 ## Matching evidence to known groups
 
 On 203 held-out test reports, the right group is first 32.5% of the time and in the top five 53.7%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
+
+## Suggesting what to check next
+
+Half of each report's steps are hidden, along with its whole group. Ten suggestions recover 30.9% of what they could, against 26.2% for simply naming the most common techniques (gain 3.1 to 6.3 points, 95% interval, 183 test reports). See [decision 4](decisions/0004-next-steps.md).
+
+## Resemblance on a real log
+
+**It did not find the intended group.** On the APT29 recording, APT29 ranks between 62nd and 85th, depending on which clues are used. Matching works far better on techniques listed in written reports than on techniques raised by detection rules. The app therefore names a group only when it clearly leads, which it does not here: see [decision 5](decisions/0005-when-to-name-a-group.md).

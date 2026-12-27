@@ -6,9 +6,13 @@ evaluation hide one report at a time.
 
 import gzip
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+CITATION = re.compile(r"\s*\(Citation: [^)]*\)")
+MARKUP = re.compile(r"\[([^\]]+)\]\((?:https?:)?[^)]*\)")
 
 KINDS = {
     "intrusion-set": "Group",
@@ -42,6 +46,7 @@ class Node:
     description: str = ""
     aliases: tuple[str, ...] = ()
     url: str = ""
+    extra: dict[str, Any] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,9 +63,24 @@ class Knowledge:
     nodes: dict[str, Node] = field(default_factory=dict)
     edges: list[Edge] = field(default_factory=list)
     version: str = ""
+    renamed: dict[str, str] = field(default_factory=dict)  # retired id -> its replacement
+
+    def current(self, key: str) -> str:
+        """Follow retired ids to the one in use. Older rules and reports still cite them."""
+        seen = set()
+        while key in self.renamed and key not in seen:
+            seen.add(key)
+            key = self.renamed[key]
+        return key
 
     def of_kind(self, kind: str) -> list[Node]:
         return [node for node in self.nodes.values() if node.kind == kind]
+
+
+def plain(text: str) -> str:
+    """Drop citation marks, link addresses and code tags, and keep the words."""
+    text = MARKUP.sub(r"\1", CITATION.sub("", text))
+    return re.sub(r"</?code>", "", text).strip()
 
 
 def _sources(item: dict[str, Any]) -> tuple[Source, ...]:
@@ -71,13 +91,30 @@ def _sources(item: dict[str, Any]) -> tuple[Source, ...]:
     )
 
 
+def _renamed(objects: list[dict[str, Any]]) -> dict[str, str]:
+    public = {
+        item["id"]: ref["external_id"]
+        for item in objects
+        for ref in item.get("external_references", [])
+        if ref.get("source_name") == "mitre-attack" and "external_id" in ref
+    }
+    return {
+        public[item["source_ref"]]: public[item["target_ref"]]
+        for item in objects
+        if item.get("relationship_type") == "revoked-by"
+        and item["source_ref"] in public
+        and item["target_ref"] in public
+        and public[item["source_ref"]] != public[item["target_ref"]]
+    }
+
+
 def read_attack(path: Path) -> Knowledge:
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8") as file:
         objects = json.load(file)["objects"]
     live = [o for o in objects if not o.get("revoked") and not o.get("x_mitre_deprecated")]
 
-    knowledge = Knowledge()
+    knowledge = Knowledge(renamed=_renamed(objects))
     public: dict[str, str] = {}
     tactics: dict[str, str] = {}
     for item in live:
@@ -92,7 +129,7 @@ def read_attack(path: Path) -> Knowledge:
             id=key,
             kind=kind,
             name=item["name"],
-            description=item.get("description", ""),
+            description=plain(item.get("description", "")),
             aliases=tuple(n for n in names if n != item["name"]),
             url=ref.get("url", ""),
         )
@@ -107,6 +144,6 @@ def read_attack(path: Path) -> Knowledge:
         elif item["type"] == "relationship" and (kind := EDGES.get(item["relationship_type"])):
             start, end = public.get(item["source_ref"]), public.get(item["target_ref"])
             if start and end:
-                text = item.get("description", "")
+                text = plain(item.get("description", ""))
                 knowledge.edges.append(Edge(start, kind, end, text, _sources(item)))
     return knowledge

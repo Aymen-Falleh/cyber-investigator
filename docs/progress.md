@@ -20,30 +20,30 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - **Gate:** if Sigma finds too little, add a few documented rules of our own, tuned on day 1 only. If 3D is slow, reduce points before design work starts
 
 ### 2. Knowledge graph
-- [ ] Load ATT&CK and KEV; create constraints, vector and full-text indexes
+- [ ] Load ATT&CK and KEV; create constraints, vector and full-text indexes (vector index pending)
 - [ ] Extract about 40 CISA advisories with a fixed schema, quote check, entity merging and resumable cache
 - [ ] Use CISA's inline technique tags as links directly; to score the model, hide both the inline tags and the ATT&CK table
 - [ ] Run the retrieval comparison above and record the winner in `docs/decisions/`
-- [ ] Load D3FEND, CAPEC, CWE and OWASP guidance; map weakness → attack → fix; run the link checker
-- [ ] Save a versioned snapshot so a fresh install loads without any model call
-- [ ] `docs/data-sources.md` with licences and required notices (ATT&CK, Sigma, Security-Datasets, CISA)
+- [ ] Load D3FEND, CAPEC, CWE and OWASP guidance; map weakness → attack → fix; run the link checker (loaded, plus CISA COUN7ER; OWASP and link checker pending)
+- [x] Save a versioned snapshot so a fresh install loads without any model call
+- [x] `docs/data-sources.md` with licences and required notices (ATT&CK, Sigma, Security-Datasets, CISA)
 - **Done when:** a fresh install loads the graph and every extracted edge has a verified quote
 
 ### 3. Log intake
 - [ ] Formats: Docker and app logs (FastAPI/Uvicorn, JSON lines), Nginx/Apache, Vercel export, Linux sign-in and audit logs, Windows JSON and EVTX
 - [ ] "Was I hacked?" questions, log guides and evidence checks
 - [ ] Web and container rules: mostly our own, based on OWASP guidance, plus the relevant Sigma rules; each with attack and harmless tests
-- [ ] Stream large files instead of loading them whole
-- [ ] Normalise, detect, deduplicate, redact and build the timeline
+- [x] Stream large files instead of loading them whole
+- [x] Normalise, detect, deduplicate, redact and build the timeline
 - [ ] Sample cases: APT29 day 1, APT29 day 2, APT3, and harmless Windows and web logs
 - [ ] **Our own web lab:** a deliberately weak FastAPI container behind Nginx on an isolated local network, with 3-4 scripted attacks and known answers. Needed because the AIT dataset is non-commercial and 7+ GB, and Sigma has few web rules. Keep one attack unseen while writing rules, so the test is fair
 - **Done when:** each sample gives a stable timeline and the harmless log raises no serious finding
 
 ### 4. Investigator agent
-- [ ] States, tools, budgets, provider fallback, cache, claim checker
-- [ ] Web research with source ranking, quote checks and safe page reading
-- [ ] Repair plan and follow-up questions about the case
-- [ ] Event stream contract shared by backend, frontend and recordings
+- [x] States, tools, budgets, provider fallback, cache, claim checker
+- [x] Web research with source ranking, quote checks and safe page reading
+- [ ] Repair plan and follow-up questions about the case (repair plan done; questions pending)
+- [x] Event stream contract shared by backend, frontend and recordings
 - [ ] Record real runs, so sample cases replay without a key, labelled "recorded"
 - **Done when:** all samples finish within budget, every claim has proof, all four questions are answered or marked unknown, every action has a working stored link, and failures of either provider are handled
 
@@ -58,7 +58,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - **Done when:** results reproduce with one command. If Graph RAG does not beat vector RAG, improve it or say so plainly
 
 ### 6. The 3D experience
-- [ ] Write `PRODUCT.md` and `DESIGN.md`: palette, type and motion rules
+- [x] Write `PRODUCT.md` and `DESIGN.md`: palette, type and motion rules
 - [ ] Build the seven chapters, living graph, narrator captions, proof panel, "learn more" cards, explore mode and case file
 - [ ] Generate and synchronise the optional voice; captions stay complete without it
 - [ ] Empty, loading, error, quota-reached and no-WebGL states

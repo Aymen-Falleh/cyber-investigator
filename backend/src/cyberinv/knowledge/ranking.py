@@ -4,7 +4,7 @@ Rare techniques count for more than common ones such as PowerShell. The result i
 shortlist of groups the evidence *resembles*. It is not proof of who was responsible.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -23,6 +23,19 @@ class Match:
     unmatched: tuple[str, ...]  # seen in the evidence, not documented for this group
 
 
+# How far the best match must lead the second, as a ratio, before its name means something.
+# Measured on held-out reports, see docs/decisions/0005-when-to-name-a-group.md.
+CLEAR_LEAD, SLIGHT_LEAD = 1.5, 1.25
+MIN_EVIDENCE = 6  # the odds were measured with at least this many techniques
+
+
+def lead(matches: Sequence[Match]) -> float:
+    """1.0 means the two best groups match equally well, or there is too little to go on."""
+    if len(matches) < 2 or len(matches[0].shared) + len(matches[0].unmatched) < MIN_EVIDENCE:
+        return 1.0
+    return matches[0].score / max(matches[1].score, 1e-9)
+
+
 class GroupRanker:
     def __init__(self, knowledge: Knowledge) -> None:
         self.groups = sorted(node.id for node in knowledge.of_kind("Group"))
@@ -35,7 +48,7 @@ class GroupRanker:
             if edge.kind == "USES" and edge.start in self._row and edge.end in self._column
         ]
 
-    def _table(self, without_source: str | None) -> Vector:
+    def table(self, without_source: str | None = None) -> Vector:
         table = np.zeros((len(self.groups), len(self.techniques)), dtype=np.float32)
         for edge in self.edges:
             if without_source is not None and all(s.name == without_source for s in edge.sources):
@@ -48,7 +61,7 @@ class GroupRanker:
         seen = sorted(set(evidence) & self._column.keys())
         if not seen:
             return []
-        table = self._table(without_source)
+        table = self.table(without_source)
         rarity = np.log((len(self.groups) + 1) / (table.sum(axis=0) + 1))
         query = np.zeros(len(self.techniques), dtype=np.float32)
         query[[self._column[t] for t in seen]] = 1

@@ -102,3 +102,13 @@ def test_hostile_input_stays_fast():
     ]
     list(detect_web(e for t in nasty if (e := parse_line(hit("/?q=" + t), 1))))
     assert time.monotonic() - start < 3
+
+
+def test_wording_shown_to_people_is_plain():
+    lines = [
+        f'203.0.113.5 - - [27/Dec/2026:10:00:{n:02} +0000] "POST /login HTTP/1.1" {status} 1'
+        for n, status in enumerate([401] * 12 + [200])
+    ]
+    findings = list(detect_web(read_events(lines)))
+    assert [f.title for f in findings] == ["Password guessing", "Sign-in after password guessing"]
+    assert not any("_" in f"{f.title}{f.reason}" for f in findings)

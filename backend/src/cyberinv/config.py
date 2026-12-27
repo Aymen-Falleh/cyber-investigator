@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
     groq_api_key: SecretStr = SecretStr("")
+    # Tried in order. Flash-Lite is first: it is fast and has the larger free quota.
+    gemini_models: list[str] = ["gemini-3.5-flash-lite", "gemini-3.6-flash"]
+    groq_models: list[str] = ["openai/gpt-oss-120b"]
     searxng_url: str = ""
     static_dir: Path = Path("static")
     data_dir: Path = Path("data")

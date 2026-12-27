@@ -85,3 +85,11 @@ def test_sniff():
     assert sniff([NGINX] * 9 + ["odd"]).recognised == 0.9
     with pytest.raises(ValueError, match="empty"):
         sniff(["", "\n"])
+
+
+def test_syslog_with_a_utc_time_is_not_mistaken_for_docker():
+    event = parse_line(
+        "2026-12-27T10:00:01Z shop sshd[1]: Failed password for root from 198.51.100.7 port 1", 1
+    )
+    assert event is not None
+    assert (event.kind, event.host, event.ip) == ("auth", "shop", "198.51.100.7")

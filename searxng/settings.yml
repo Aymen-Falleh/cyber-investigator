@@ -1,0 +1,12 @@
+# A small private search service for the app only. It is never reachable from outside.
+# Tested on 27 Dec 2026: these answered without a captcha and with fitting results.
+use_default_settings:
+  engines:
+    keep_only: [yahoo, mwmbl]
+search:
+  formats: [json]
+server:
+  limiter: false  # the app limits itself to 5 searches per case
+engines:
+  - { name: yahoo, disabled: false }
+  - { name: mwmbl, disabled: false }

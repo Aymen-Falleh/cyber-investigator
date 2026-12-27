@@ -159,56 +159,119 @@ def _outcome(rule: Rule, event: Event) -> tuple[Outcome, str]:
     return "attempt", f"The server refused or redirected it ({status})."
 
 
-def detect_web(events: Iterable[Event]) -> Iterator[Finding]:
-    """Yield findings grouped by address, rule and outcome, in order of first appearance."""
-    found: dict[tuple[str, str, str], Finding] = {}
-    guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
-    misses: dict[str, _Window] = defaultdict(lambda: _Window(MISS_LIMIT, MISS_WINDOW))
-    guessing: set[str] = set()
+class WebDetector:
+    """Feed it events one at a time, then read the findings."""
 
-    def add(finding: Finding) -> None:
+    def __init__(self) -> None:
+        self._found: dict[tuple[str, str, str], Finding] = {}
+        self._guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
+        self._misses: dict[str, _Window] = defaultdict(lambda: _Window(MISS_LIMIT, MISS_WINDOW))
+        self._guessing: set[str] = set()
+
+    def _add(self, finding: Finding) -> None:
         key = (finding.ip, finding.rule, finding.outcome)
-        if (known := found.get(key)) is None:
-            found[key] = finding
+        if (known := self._found.get(key)) is None:
+            self._found[key] = finding
             return
         known.count += finding.count
         known.lines.extend(finding.lines[: max(0, MAX_EXAMPLES - len(known.lines))])
 
-    for event in events:
+    def add(self, event: Event) -> None:
         if event.kind != "web":
-            continue
+            return
         fields, ip = event.fields, event.ip
         path, status = str(fields.get("path", "")), int(fields.get("status", 0))
         target = decode(f"{path}?{fields.get('query', '')}".rstrip("?"))
         for rule in RULES:
             if rule.pattern.search(target):
                 outcome, reason = _outcome(rule, event)
-                add(Finding(rule.id, rule.title, rule.techniques, rule.cwe, outcome,
-                            [event.line], ip, reason))  # fmt: skip
+                self._add(
+                    Finding(
+                        rule.id,
+                        rule.title,
+                        rule.techniques,
+                        rule.cwe,
+                        outcome,
+                        [event.line],
+                        ip,
+                        reason,
+                    )
+                )
         if tool := SCANNERS.search(str(fields.get("agent", ""))):
-            add(Finding("scanner", "Automated scanning tool", ("T1595.002",), "", "attempt",
-                        [event.line], ip, f"It called itself {tool[0].lower()}."))  # fmt: skip
+            self._add(
+                Finding(
+                    "scanner",
+                    "Automated scanning tool",
+                    ("T1595.002",),
+                    "",
+                    "attempt",
+                    [event.line],
+                    ip,
+                    f"It called itself {tool[0].lower()}.",
+                )
+            )
 
         if LOGIN.search(path) and fields.get("method") in ("POST", ""):
             if status in (400, 401, 403, 422, 429):
-                window = guesses[ip]
+                window = self._guesses[ip]
                 if window.add(event):
-                    fresh = window.seen if ip not in guessing else [event]
-                    guessing.add(ip)
-                    add(Finding("password-guessing", "Password guessing", ("T1110",), "CWE-307",
-                                "attempt", [e.line for e in fresh][:MAX_EXAMPLES], ip,
-                                f"{GUESS_LIMIT} or more failed sign-ins within 5 minutes.",
-                                len(fresh)))  # fmt: skip
-            elif 200 <= status < 400 and ip in guessing:
-                add(Finding("password-guessed", "Sign-in after password guessing",
-                            ("T1110", "T1078"), "CWE-307", "possible", [event.line], ip,
-                            "A sign-in succeeded from the address that was guessing."))  # fmt: skip
+                    fresh = window.seen if ip not in self._guessing else [event]
+                    self._guessing.add(ip)
+                    self._add(
+                        Finding(
+                            "password-guessing",
+                            "Password guessing",
+                            ("T1110",),
+                            "CWE-307",
+                            "attempt",
+                            [e.line for e in fresh][:MAX_EXAMPLES],
+                            ip,
+                            f"{GUESS_LIMIT} or more failed sign-ins within 5 minutes.",
+                            len(fresh),
+                        )
+                    )
+            elif 200 <= status < 400 and ip in self._guessing:
+                self._add(
+                    Finding(
+                        "password-guessed",
+                        "Sign-in after password guessing",
+                        ("T1110", "T1078"),
+                        "CWE-307",
+                        "possible",
+                        [event.line],
+                        ip,
+                        "A sign-in succeeded from the address that was guessing.",
+                    )
+                )
         if status == 404:
-            window = misses[ip]
+            window = self._misses[ip]
             if window.add(event):
-                add(Finding("path-guessing", "Searching for hidden pages", ("T1595.003",), "",
-                            "attempt", [e.line for e in window.seen][:MAX_EXAMPLES], ip,
-                            f"{MISS_LIMIT} missing pages requested within 5 minutes.",
-                            len(window.seen)))  # fmt: skip
+                self._add(
+                    Finding(
+                        "path-guessing",
+                        "Searching for hidden pages",
+                        ("T1595.003",),
+                        "",
+                        "attempt",
+                        [e.line for e in window.seen][:MAX_EXAMPLES],
+                        ip,
+                        f"{MISS_LIMIT} missing pages requested within 5 minutes.",
+                        len(window.seen),
+                    )
+                )
                 window.seen.clear()
-    yield from sorted(found.values(), key=lambda f: f.lines[0])
+
+    @property
+    def size(self) -> int:
+        return len(self._found)
+
+    def findings(self) -> list[Finding]:
+        """Grouped by address, rule and outcome, in order of first appearance."""
+        return sorted(self._found.values(), key=lambda f: f.lines[0])
+
+
+def detect_web(events: Iterable[Event]) -> Iterator[Finding]:
+    detector = WebDetector()
+    for event in events:
+        detector.add(event)
+    yield from detector.findings()
