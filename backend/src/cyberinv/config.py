@@ -1,0 +1,23 @@
+"""Settings, read from the environment."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    neo4j_uri: str = "bolt://localhost:7687"
+    neo4j_user: str = "neo4j"
+    neo4j_password: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
+    searxng_url: str = ""
+    static_dir: Path = Path("static")
+    data_dir: Path = Path("data")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

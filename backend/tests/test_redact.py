@@ -1,0 +1,51 @@
+from cyberinv.intake.events import Event
+from cyberinv.intake.redact import Redactor
+
+
+def test_same_value_same_alias_and_reversible():
+    r = Redactor()
+    text = "203.0.113.9 then 10.0.0.5 then 203.0.113.9 and 127.0.0.1"
+    out = r.text(text)
+    assert out == "EXTERNAL_IP-1 then INTERNAL_IP-1 then EXTERNAL_IP-1 and 127.0.0.1"
+    assert r.restore(out) == text
+
+
+def test_learned_names_are_caught_in_free_text():
+    r = Redactor()
+    r.learn(Event(1, "windows", host="SCRANTON.corp.example", user="CORP\\pbeesly"))
+    out = r.text(r"C:\Users\pbeesly\a.exe ran on scranton by pbeesly at SCRANTON.corp.example")
+    assert "beesly" not in out.lower() and "scranton" not in out.lower()
+
+
+def test_secrets_are_removed_and_never_restorable():
+    r = Redactor()
+    source = (
+        "password=hunter2 Authorization: Bearer abc.def GET /?api_key=XYZ&x=1 "
+        '{"token": "t0k"} eyJhbGciOiJIUzI1.eyJzdWIi.sig AKIAABCDEFGHIJKLMNOP'
+    )
+    out = r.text(source)
+    for secret in ("hunter2", "abc.def", "XYZ", "t0k", "eyJhbG", "AKIAAB"):
+        assert secret not in out and secret not in r.restore(out)
+    assert "x=1" in out
+
+
+def test_shared_names_and_times_are_left_alone():
+    r = Redactor()
+    r.learn(Event(1, "auth", host="localhost", user="root"))
+    assert r.text("root logged in at 10:20:30 from /home/ann") == (
+        "root logged in at 10:20:30 from /home/USER-1"
+    )
+
+
+def test_ten_aliases_do_not_collide():
+    r = Redactor()
+    text = " ".join(f"203.0.113.{i}" for i in range(1, 15))
+    assert r.restore(r.text(text)) == text
+
+
+def test_one_computer_has_one_alias_and_the_domain_is_hidden():
+    r = Redactor()
+    r.learn(Event(1, "windows", host="PC1.corp.example", user="CORP\\ann"))
+    r.learn(Event(2, "windows", host="PC2.corp.example", user="NT AUTHORITY\\SYSTEM"))
+    assert r.text("PC1 pc1.corp.example PC2") == "HOST-1 HOST-1 HOST-2"
+    assert r.text(r"CORP\ann and NT AUTHORITY\SYSTEM") == r"DOMAIN-1\USER-1 and NT AUTHORITY\SYSTEM"
