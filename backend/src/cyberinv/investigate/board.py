@@ -33,8 +33,10 @@ class Board:
     facts: dict[str, set[str]] = field(default_factory=dict)  # source id -> ids it speaks about
     unverified: set[str] = field(default_factory=set)  # sources from sites nobody vouches for
 
+    numbers: dict[str, str] = field(default_factory=dict)  # process id in the log -> P id
+
     def __post_init__(self) -> None:
-        numbers: dict[str, str] = {}
+        numbers = self.numbers
         clean = self.case.redactor.text
         members = [(f, p) for f in self.case.families for p in f.members]
         for family, process in members[:MAX_PROCESSES]:

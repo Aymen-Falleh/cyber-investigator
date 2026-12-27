@@ -2,17 +2,17 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import type { Points } from "@/story/case";
-import { chapterOf, ease } from "@/story/chapters";
 import { useClock } from "@/story/clock";
-import { noise, placePoints } from "@/story/layout";
+import type { Points } from "@/story/messages";
+import { noise, placePoints } from "@/story/place";
+import { ease } from "@/story/tale";
 import { COLOURS } from "./colours";
 
 const vertex = /* glsl */ `
   attribute float level;
   attribute float seed;
   attribute float moment;
-  uniform float uSink, uWake, uBeat, uPixel, uFade;
+  uniform float uSink, uWake, uBeat, uPixel, uFade, uSize;
   uniform vec3 uPlain, uLamp, uClue, uSerious;
   varying vec3 vColour;
   varying float vAlpha;
@@ -27,13 +27,13 @@ const vertex = /* glsl */ `
     p.y += flagged * uWake * (0.25 + serious * 0.55 + seed * 0.35);
     vec4 view = modelViewMatrix * vec4(p, 1.0);
     float bright = pow(seed, 6.0);
-    float size = mix(0.85 + seed * 0.5 + bright * 1.6, 1.5 + serious * 1.5 + beat * 0.9, flagged * uWake);
-    gl_PointSize = clamp(size * uPixel * 62.0 / -view.z, 1.7, 26.0 * uPixel);
+    float size = mix(0.85 + seed * 0.5 + bright * 1.6, 2.3 + serious * 1.9 + beat * 1.3, flagged * uWake);
+    gl_PointSize = clamp(size * uSize * uPixel * 62.0 / -view.z, 1.7, 26.0 * uPixel);
     gl_Position = projectionMatrix * view;
     vec3 plain = mix(uPlain, uLamp, step(0.45, seed));
     vColour = mix(plain, mix(uClue, uSerious, serious), flagged * uWake);
     float near = smoothstep(120.0, 30.0, -view.z);
-    vAlpha = mix((0.5 + bright * 0.5) * (1.0 - gone * 0.94), 0.55 + 0.45 * beat, flagged * uWake) * near * uFade;
+    vAlpha = mix((0.5 + bright * 0.5) * (1.0 - gone * 0.94), 0.72 + 0.28 * beat, flagged * uWake) * near * uFade;
   }
 `;
 const fragment = /* glsl */ `
@@ -66,6 +66,7 @@ export function Lights({ points, still }: { points: Points; still: boolean }) {
       uBeat: { value: 0 },
       uFade: { value: 0 },
       uPixel: { value: 1 },
+      uSize: { value: 1 },
       uPlain: { value: new THREE.Color(COLOURS.moon) },
       uLamp: { value: new THREE.Color(COLOURS.lamp) },
       uClue: { value: new THREE.Color(COLOURS.clue) },
@@ -77,13 +78,15 @@ export function Lights({ points, still }: { points: Points; still: boolean }) {
   useFrame(({ clock, gl }) => {
     const u = material.current?.uniforms;
     if (!u) return;
-    const { t, exploring } = useClock.getState();
-    const clues = chapterOf("clues").start;
-    u.uFade.value = 0.35 + 0.65 * ease(t, 0, 2.5);
-    u.uSink.value = Math.min(1, Math.max(0, (t - clues - 0.4) / 4.5));
-    u.uWake.value = ease(t, clues + 1.5, 3);
+    const { t, exploring, tale } = useClock.getState();
+    const sink = tale?.sink ?? Infinity;
+    u.uFade.value = 0.7 + 0.3 * ease(t, 0, 2.5);
+    u.uSink.value = Math.min(1, Math.max(0, (t - sink) / 4.5));
+    u.uWake.value = ease(t, sink + 1.1, 3);
     u.uBeat.value = still ? 0 : exploring ? clock.elapsedTime : t;
     u.uPixel.value = gl.getPixelRatio();
+    // A small log has few lights, so each one is larger.
+    u.uSize.value = Math.min(3, Math.max(1, (30_000 / points.count) ** 0.28));
   });
 
   return (

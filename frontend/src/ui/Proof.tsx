@@ -1,0 +1,100 @@
+import type { Clue, Program, Source } from "@/story/messages";
+import { displayName, readable, seenAs } from "@/story/names";
+import type { Tale } from "@/story/tale";
+
+const time = (iso: string) => new Date(iso).toISOString().slice(11, 19);
+const Outside = ({ href, children }: { href: string; children: React.ReactNode }) => (
+  <a href={href} target="_blank" rel="noreferrer">
+    {children}
+  </a>
+);
+
+function ProgramProof({ program, tale }: { program: Program; tale: Tale }) {
+  const { start, end, hosts } = tale.scene;
+  const at = start && end ? Date.parse(start) + program.at * (Date.parse(end) - Date.parse(start)) : null;
+  const looked = seenAs(program.name);
+  const alerts = [...tale.clues.values()].filter((c) => c.process === program.id).slice(0, 2);
+  return (
+    <>
+      <h3>{displayName(program.name)}</h3>
+      <p className="where">
+        Program start, line {program.line.toLocaleString("en")} of the log
+        {at !== null && `, ${time(new Date(at).toISOString())} UTC`}
+        {hosts.length > 1 && `, computer ${program.host + 1}`}
+      </p>
+      {looked && (
+        <p className="seen">
+          On screen it read <strong>{looked}</strong>
+        </p>
+      )}
+      <code>{displayName(program.command) || "No command was recorded."}</code>
+      {alerts.map((a) => (
+        <p key={a.id} className="alert">
+          {a.title}
+          <Methods clue={a} />
+        </p>
+      ))}
+    </>
+  );
+}
+
+const Methods = ({ clue }: { clue: Clue }) =>
+  clue.techniques.slice(0, 2).map((t) => (
+    <Outside key={t} href={`https://attack.mitre.org/techniques/${t.replace(".", "/")}/`}>
+      {t}
+    </Outside>
+  ));
+
+function ClueProof({ clue, tale }: { clue: Clue; tale: Tale }) {
+  const place = tale.scene.hosts.length > 1 ? tale.scene.hosts.indexOf(clue.host) : -1;
+  return (
+    <>
+      <h3>{clue.title}</h3>
+      <p className="where">
+        Line {clue.lines[0].toLocaleString("en")} of the log
+        {clue.count > 1 && `, seen ${clue.count.toLocaleString("en")} times`}
+        {clue.at && `, first at ${time(clue.at)} UTC`}
+        {place >= 0 && `, computer ${place + 1}`}
+      </p>
+      <code>{displayName(clue.sample)}</code>
+      <p className="alert why">
+        {readable(clue.why, tale.scene)}
+        <Methods clue={clue} />
+        {clue.author && <small>Detection rule by {clue.author}</small>}
+      </p>
+    </>
+  );
+}
+
+const SourceProof = ({ source }: { source: Source }) => (
+  <>
+    <h3>{source.title}</h3>
+    <p className="where">Published by {source.publisher}</p>
+    {source.quote && <blockquote>{source.quote}</blockquote>}
+    <p className="alert">
+      <Outside href={source.url}>Read it at {source.publisher}</Outside>
+    </p>
+  </>
+);
+
+/** What a claim rests on: a line of the log, a program start, or a published page. */
+export function Proof({ id, tale }: { id: string; tale: Tale }) {
+  const clue = tale.clues.get(id);
+  const program = tale.programs.get(id);
+  const source = tale.sources.get(id);
+  if (clue) return <ClueProof clue={clue} tale={tale} />;
+  if (program) return <ProgramProof program={program} tale={tale} />;
+  if (source) return <SourceProof source={source} />;
+  return null;
+}
+
+/** One id for each different label, because two clues can point at the same line. */
+export const distinct = (ids: string[], tale: Tale): string[] =>
+  ids.filter((id, i) => ids.findIndex((other) => nameOf(other, tale) === nameOf(id, tale)) === i);
+
+/** A few words that say what is behind a proof id. */
+export function nameOf(id: string, tale: Tale): string {
+  const clue = tale.clues.get(id);
+  if (clue) return `Line ${clue.lines[0].toLocaleString("en")}`;
+  return displayName(tale.programs.get(id)?.name ?? tale.sources.get(id)?.publisher ?? id);
+}

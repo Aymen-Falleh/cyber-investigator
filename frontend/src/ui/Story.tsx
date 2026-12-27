@@ -1,0 +1,108 @@
+"use client";
+import { useState } from "react";
+import { useClock } from "@/story/clock";
+import type { Message } from "@/story/messages";
+import { readable } from "@/story/names";
+import { beatAt, type Tale } from "@/story/tale";
+import { distinct, nameOf, Proof } from "./Proof";
+
+const STAGES = {
+  clues: "Sorting the clues",
+  theories: "Comparing with known groups",
+  checks: "Choosing what to check",
+  challenge: "Looking for reasons to doubt",
+  report: "Checking every sentence against its proof",
+};
+
+/** What the investigator is doing right now. Only shown for a live case, and always real. */
+export function doing(messages: Message[]): string {
+  const last = messages.findLast((m) => ["reading", "scene", "stage", "check"].includes(m.type));
+  if (last?.type === "reading") return `Reading the log: ${last.events.toLocaleString("en")} lines so far`;
+  if (last?.type === "check") return last.question;
+  if (last?.type === "stage") return STAGES[last.stage];
+  return "Opening the log";
+}
+
+/** The card beside a line of the story. Keyed by its ids, so it starts at the first proof. */
+function Card({ ids, tale }: { ids: string[]; tale: Tale }) {
+  const [at, setAt] = useState(0);
+  return (
+    <aside className="proof" aria-label="Proof">
+      <Proof id={ids[at]} tale={tale} />
+      {ids.length > 1 && (
+        <p className="more">
+          {ids.map((id, i) => (
+            <button key={id} type="button" aria-pressed={i === at} onClick={() => setAt(i)}>
+              {nameOf(id, tale)}
+            </button>
+          ))}
+        </p>
+      )}
+    </aside>
+  );
+}
+
+/** Groups and methods are explained by the pages behind them. */
+function idsFor(id: string, tale: Tale): string[] {
+  if (tale.clues.has(id) || tale.programs.has(id)) return [id];
+  return [...tale.sources.values()].filter((s) => s.title.includes(tale.byId.get(id)!.name)).map((s) => s.id);
+}
+
+export function Story({ tale }: { tale: Tale }) {
+  const index = useClock((s) => beatAt(tale, s.t));
+  const selected = useClock((s) => s.selected);
+  const exploring = useClock((s) => s.exploring);
+  const beat = tale.beats[index];
+  const ready = useClock((s) => s.t >= beat.start + 1 || s.exploring);
+  const ids = selected ? idsFor(selected, tale) : exploring ? [] : beat.proof;
+  return (
+    <>
+      <p className="caption" key={beat.start} aria-live="polite" data-quiet={exploring}>
+        {readable(beat.say, tale.scene)}
+      </p>
+      {ready && ids.length > 0 && <Card key={ids.join()} ids={distinct(ids, tale).slice(0, 4)} tale={tale} />}
+    </>
+  );
+}
+
+export function Controls({ tale, onFile, onLeave }: { tale: Tale; onFile: () => void; onLeave: () => void }) {
+  const chapter = useClock((s) => tale.beats[beatAt(tale, s.t)].chapter);
+  const playing = useClock((s) => s.playing);
+  const exploring = useClock((s) => s.exploring);
+  const ended = useClock((s) => !!tale.finished && s.t >= tale.length);
+  const { toggle, goTo, explore } = useClock.getState();
+  return (
+    <nav className="controls" aria-label="Story">
+      <button type="button" className="play" onClick={toggle}>
+        {playing ? "Pause" : ended ? "Watch again" : "Play"}
+      </button>
+      <ol>
+        {tale.chapters.map((c, i) => (
+          <li key={c.name}>
+            <button type="button" aria-current={i === chapter ? "step" : undefined} onClick={() => goTo(c.start + 0.01)}>
+              <span>{c.name}</span>
+              <Progress start={c.start} length={c.length} />
+            </button>
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="plain" aria-pressed={exploring} onClick={() => explore(!exploring)}>
+        Look around
+      </button>
+      {tale.finished ? (
+        <button type="button" className="main" onClick={onFile}>
+          Case file
+        </button>
+      ) : (
+        <button type="button" className="plain" onClick={onLeave}>
+          Leave
+        </button>
+      )}
+    </nav>
+  );
+}
+
+function Progress({ start, length }: { start: number; length: number }) {
+  const part = useClock((s) => Math.round(Math.min(1, Math.max(0, (s.t - start) / length)) * 100));
+  return <i style={{ transform: `scaleX(${part / 100})` }} />;
+}

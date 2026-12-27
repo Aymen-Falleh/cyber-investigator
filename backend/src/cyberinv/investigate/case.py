@@ -97,6 +97,8 @@ def sample_of(event: Event) -> str:
     if "path" in fields:
         query = f"?{fields['query']}" if fields.get("query") else ""
         return f"{fields.get('method', '')} {fields['path']}{query} {fields.get('status', '')}"
+    if fields.get("Message"):  # Windows writes a whole form here, so it becomes one line
+        return " ".join(str(fields["Message"]).split())
     return str(fields.get("Image") or event.raw)
 
 

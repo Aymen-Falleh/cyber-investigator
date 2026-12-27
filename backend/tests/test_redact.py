@@ -79,3 +79,15 @@ def test_ordinary_options_are_kept(command):
 def test_windows_account_numbers_are_hidden():
     text = Redactor().text(r"HKU\S-1-5-21-1830255721-3727074217-2423397540-1107_Classes\Folder")
     assert text == r"HKU\[ACCOUNT]_Classes\Folder" or "1830255721" not in text
+
+
+def test_names_after_written_out_tabs_are_hidden():
+    r = Redactor()
+    r.learn(Event(1, "windows", host="nashua.corp.example", user="CORP\\ann"))
+    raw = (
+        r"Security ID:\t\tS-1-5-21-1830255721-3727074217-2423397540-1107\r\n\tName:\tann\r\n"
+        r"Domain:\tcorp\nashua\tfe80::1:2\tAuthorization: Bearer abc123\tpassword=abc123"
+    )
+    out = r.text(raw).lower()
+    for private in ("1830255721", r"\tann", "corp", "nashua", "fe80", "abc123"):
+        assert private not in out, private

@@ -2,10 +2,10 @@
 import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
-import { useState } from "react";
-import type { Points } from "@/story/case";
+import { type RefObject, useRef, useState } from "react";
 import { useClock } from "@/story/clock";
-import type { Sky } from "@/story/layout";
+import type { Points } from "@/story/messages";
+import type { Tale } from "@/story/tale";
 import { Camera } from "./Camera";
 import { COLOURS } from "./colours";
 import { Constellation } from "./Constellation";
@@ -17,9 +17,21 @@ function Ticker() {
   return null;
 }
 
-export function Night({ points, sky, still }: { points: Points; sky: Sky; still: boolean }) {
+export function Night({
+  points,
+  tale,
+  still,
+  opening,
+}: {
+  points: Points;
+  tale: Tale;
+  still: boolean;
+  opening: boolean;
+}) {
   const [quality, setQuality] = useState(1);
+  const labels = useRef<HTMLDivElement>(null);
   return (
+    <>
     <Canvas
       dpr={[0.75, 0.75 + quality * 0.75]}
       camera={{ fov: 42, near: 0.1, far: 220, position: [4, 46, 44] }}
@@ -34,13 +46,15 @@ export function Night({ points, sky, still }: { points: Points; sky: Sky; still:
         onFallback={() => setQuality(0)}
       />
       <Ticker />
-      <Camera still={still} />
+      <Camera tale={tale} still={still} opening={opening} />
       <Lights points={points} still={still} />
-      <Constellation sky={sky} still={still} />
-      <EffectComposer multisampling={0}>
+      <Constellation tale={tale} still={still} labels={labels as RefObject<HTMLDivElement>} />
+      <EffectComposer multisampling={quality > 0.6 ? 4 : 0}>
         <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.62} luminanceSmoothing={0.2} levels={5} />
         <Vignette offset={0.22} darkness={0.72} />
       </EffectComposer>
     </Canvas>
+    <div className="labels" ref={labels} />
+    </>
   );
 }

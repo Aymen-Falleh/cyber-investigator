@@ -44,7 +44,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - [x] Web research with source ranking, quote checks and safe page reading
 - [ ] Repair plan and follow-up questions about the case (repair plan done; questions pending)
 - [x] Event stream contract shared by backend, frontend and recordings
-- [ ] Record real runs, so sample cases replay without a key, labelled "recorded"
+- [x] Record real runs, so sample cases replay without a key, labelled "recorded"
 - **Done when:** all samples finish within budget, every claim has proof, all four questions are answered or marked unknown, every action has a working stored link, and failures of either provider are handled
 
 ### 5. Measurement
@@ -59,7 +59,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 
 ### 6. The 3D experience
 - [x] Write `PRODUCT.md` and `DESIGN.md`: palette, type and motion rules
-- [ ] Build the seven chapters, living graph, narrator captions, proof panel, "learn more" cards, explore mode and case file
+- [ ] Build the seven chapters, living graph, narrator captions, proof panel, "learn more" cards, explore mode and case file ("learn more" cards pending)
 - [ ] Generate and synchronise the optional voice; captions stay complete without it
 - [ ] Empty, loading, error, quota-reached and no-WebGL states
 - [ ] Accessibility, laptop and mobile layouts

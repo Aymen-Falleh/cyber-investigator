@@ -55,6 +55,12 @@ class SmallGraph:
         }
         return [
             {**row, "id": "CM1", "name": "Reset Citrix Boxes", "actions": ["Refresh"]},
+            {
+                **row,
+                "id": "CM4",
+                "name": "Reset Local Administrator Accounts",
+                "actions": ["Refresh"],
+            },
             {**row, "id": "CM2", "name": "Quarantine Files", "actions": ["Eliminate"]},
             {**row, "id": "CM3", "name": "Isolate Endpoints", "actions": ["Disable"]},
         ]
@@ -74,7 +80,7 @@ def library(second_group_too: bool) -> Library:
     return Library.open(Knowledge(nodes, [Edge(g, "USES", t) for g, t in uses]), SmallGraph())
 
 
-def scripted(claims, verdict="fits", refuse="", fix=""):
+def scripted(claims, verdict="fits", refuse="", fix="", group="G0001"):
     """A model that answers each kind of question with fixed text."""
 
     def handler(request):
@@ -83,7 +89,7 @@ def scripted(claims, verdict="fits", refuse="", fix=""):
         if "tool" in fields:
             answer = {"question": "Enough?", "tool": "stop", "target": ""}
         elif "verdicts" in fields:
-            answer = {"verdicts": [{"group": "G0001", "verdict": verdict, "reason": "Same steps.",
+            answer = {"verdicts": [{"group": group, "verdict": verdict, "reason": "Same steps.",
                                     "supports": ["E1", "E99"], "contradicts": []}]}  # fmt: skip
         elif "readings" in fields:
             asked = body["contents"][0]["parts"][0]["text"]
@@ -158,6 +164,12 @@ async def test_a_group_is_named_only_with_a_clear_lead():
     said = next(c.text for c in tied["claim"] if c.section == "resembles")
     assert "Team" not in said and "no name is given" in said
     assert all(v.verdict != "fits" for v in tied["judged"])
+
+
+@pytest.mark.parametrize("group", ["G0001", "Alpha Team", "G0001 Alpha Team", "alpha team (G0001)"])
+async def test_a_verdict_counts_however_the_model_writes_the_group(group):
+    story = await investigate(LONG_ATTACK, scripted([], group=group))
+    assert "Same steps." in {v.id: v.reason for v in story["judged"]}["G0001"]
 
 
 async def test_one_technique_is_never_enough_to_name_a_group():
