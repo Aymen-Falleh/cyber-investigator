@@ -1,4 +1,6 @@
-from cyberinv.detect.sigma import SigmaDetector, own_rules
+import json
+
+from cyberinv.detect.sigma import RuleInfo, SigmaDetector, SigmaHit, own_rules
 from cyberinv.intake.events import read_events
 from cyberinv.investigate.case import CaseBuilder, sample_of
 
@@ -76,3 +78,23 @@ def test_samples_read_like_sentences_not_raw_records():
     setting = read_events(['{"EventID":13,"TargetObject":"HKLM\\\\X","Details":"DWORD (1)"}'])
     assert sample_of(next(opened)) == "a.exe reached into lsass.exe"
     assert sample_of(next(setting)) == "HKLM\\X = DWORD (1)"
+
+
+class Alerts:
+    """Raises one strong alert per event, each from a different rule."""
+
+    def detect(self, events):
+        for n, event in enumerate(events):
+            yield SigmaHit(event, RuleInfo(str(n), f"Rule {n}", "high", (), "", (), ""))
+
+
+def windows(minute):
+    time = f"2026-12-27T10:{minute:02}:00Z"
+    return json.dumps({"EventID": 1, "Channel": "Security", "Computer": "a", "@timestamp": time})
+
+
+def test_alerts_count_as_a_break_in_only_when_they_support_each_other():
+    assert not build([windows(1), windows(5)], Alerts()).supported
+    assert build([windows(1), windows(5), windows(9)], Alerts()).supported
+    far = [windows(1), windows(5), windows(9).replace("T10", "T19")]
+    assert not build(far, Alerts()).supported

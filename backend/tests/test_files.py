@@ -1,3 +1,4 @@
+import errno
 import gzip
 import io
 import tarfile
@@ -7,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from cyberinv.intake import files
 from cyberinv.intake.evtx import flat
 from cyberinv.intake.files import BadLog, open_logs
 from cyberinv.intake.merge import Origins, read_logs
@@ -152,3 +154,14 @@ def test_caddy_and_vercel_requests_are_web_events(read):
     assert first.fields["path"] == "/x" and first.fields["query"] == "id=1"
     assert first.fields["agent"] == "curl/8" and first.time and first.time.year == 2026
     assert (second.kind, second.fields["path"], second.fields["status"]) == ("web", "/y", 7)
+
+
+def test_a_full_disk_is_not_blamed_on_the_file(tmp_path, monkeypatch):
+    def full(*_):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    path = tmp_path / "a.log"
+    path.write_text("x\n")
+    monkeypatch.setattr(files, "_lines", full)
+    with pytest.raises(files.BadLog, match="no space left"), files.open_logs(path):
+        pass

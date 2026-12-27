@@ -1,5 +1,6 @@
 """Open an uploaded log safely: text, .evtx, .gz, or a .zip or .tar.gz with several inside."""
 
+import errno
 import gzip
 import io
 import tarfile
@@ -17,6 +18,8 @@ MAX_UPLOAD = 200 * 1024 * 1024
 MAX_UNPACKED = 1024 * 1024 * 1024
 MAX_LINE = 1024 * 1024
 MAX_FILES = 30
+FULL = (errno.ENOSPC, errno.EDQUOT)
+BROKEN = "The file is damaged or protected with a password."
 GZIP, ZIP = b"\x1f\x8b", b"PK\x03\x04"
 UTF16 = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}
 NOT_A_LOG = "This does not look like a log. Choose a text, .evtx, .gz, .zip or .tar.gz file."
@@ -149,12 +152,15 @@ def open_logs(path: Path) -> Iterator[list[LogFile]]:
             if not logs:
                 raise BadLog(NOT_A_LOG)
             yield logs
+    except OSError as error:
+        if error.errno in FULL:
+            raise BadLog("This computer has no space left to unpack the log.") from error
+        raise BadLog(BROKEN) from error
     except (
         zipfile.BadZipFile,
         tarfile.TarError,
         gzip.BadGzipFile,
         EOFError,
-        OSError,
         RuntimeError,
     ) as error:
-        raise BadLog("The file is damaged or protected with a password.") from error
+        raise BadLog(BROKEN) from error

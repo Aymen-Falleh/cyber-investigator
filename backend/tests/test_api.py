@@ -1,5 +1,6 @@
 """Send a log over HTTP and read the whole investigation back."""
 
+import asyncio
 import gzip
 import io
 import json
@@ -147,3 +148,12 @@ def test_questions_wait_for_the_report_and_have_a_limit(client, monkeypatch):
         client.post(f"/api/cases/{case}/questions", json={"text": "And then?"}).status_code == 429
     )
     assert follow(client, case)[-1]["type"] == "answered"  # a reload shows it again
+
+
+def test_an_uploaded_log_never_stays_behind(monkeypatch, client):
+    monkeypatch.setattr(Desk, "_investigate", lambda self, run, path: asyncio.sleep(60))
+    folder = app.state.desk.inbox
+    assert send(client, LOG).status_code == 201 and list(folder.iterdir())
+    client.__exit__(None, None, None)  # the app stops while the case still waits
+    assert not folder.exists()
+    client.__enter__()

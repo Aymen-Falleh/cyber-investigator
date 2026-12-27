@@ -1,7 +1,7 @@
 """HTTP entry point: the API plus the exported frontend."""
 
 import re
-import tempfile
+import secrets
 import zipfile
 from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import asynccontextmanager
@@ -115,11 +115,16 @@ async def _save(files: list[UploadFile], copy: IO[bytes]) -> bool:
 @app.post("/api/cases", status_code=201)
 async def open_case(request: Request, file: list[UploadFile]) -> Opened:
     """Take one or more logs and investigate them as one case. Follow it at .../events."""
-    with tempfile.NamedTemporaryFile(prefix="case-", delete=False) as copy:
-        path = Path(copy.name)
-        if not await _save(file, copy):
-            path.unlink()
-            raise HTTPException(413, "This is more than 200 MB. Compress it with gzip.")
+    path = request.app.state.desk.inbox / secrets.token_hex(8)
+    try:
+        with path.open("w+b") as copy:
+            fits = await _save(file, copy)
+    except OSError as error:
+        path.unlink(missing_ok=True)
+        raise HTTPException(507, "This computer has no space left for the log.") from error
+    if not fits:
+        path.unlink()
+        raise HTTPException(413, "This is more than 200 MB. Compress it with gzip.")
     try:
         with open_logs(path) as logs:
             summary = sniff(chain.from_iterable(islice(log.lines, 40) for log in logs))

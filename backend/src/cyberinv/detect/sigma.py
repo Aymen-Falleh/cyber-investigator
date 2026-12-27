@@ -22,6 +22,7 @@ from sigma.matching import Event as SigmaEvent
 from sigma.matching import EventLogSource, SigmaMatcher
 from sigma.rule import SigmaDetection, SigmaDetectionItem, SigmaRule
 
+from cyberinv.detect.plain import POLICY
 from cyberinv.intake.events import Event
 
 Source = tuple[str, str]  # ("category", "process_creation") or ("service", "security")
@@ -143,13 +144,13 @@ def _compile(rules: list[SigmaRule], skipped: list[str]) -> SigmaMatcher | None:
     if not rules:
         return None
     try:
-        return SigmaMatcher(SigmaCollection(list(rules)))
+        return SigmaMatcher(SigmaCollection(list(rules)), policy=POLICY)
     except (SigmaError, NotImplementedError, ValueError) as error:
         if len(rules) == 1:  # a valid rule that uses a feature the matcher does not support
             skipped.append(f"{rules[0].title}: {error}")
             return None
     usable = [rule for rule in rules if _compile([rule], skipped)]
-    return SigmaMatcher(SigmaCollection([*usable])) if usable else None
+    return SigmaMatcher(SigmaCollection([*usable]), policy=POLICY) if usable else None
 
 
 def _all_sources() -> set[Source]:

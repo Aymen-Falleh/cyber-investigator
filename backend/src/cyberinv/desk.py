@@ -7,6 +7,9 @@ Uploaded logs are deleted as soon as they have been read.
 import asyncio
 import logging
 import secrets
+import shutil
+import tempfile
+import time
 import zipfile
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Coroutine
@@ -39,6 +42,7 @@ from cyberinv.knowledge.snapshot import read as read_snapshot
 from cyberinv.knowledge.store import Vectors, connect, load, loaded_version
 
 log = logging.getLogger(__name__)
+INBOX, DAY = "cyberinv-", 24 * 3600
 MAX_RUNS = 8
 PACKAGED = Path(str(files("cyberinv") / "data"))
 
@@ -119,9 +123,16 @@ class Desk:
         self._library: Library | None = None
         self._sigma: SigmaDetector | None = None
         self._one_at_a_time = asyncio.Lock()  # reading a big log needs most of the memory
+        # Uploaded logs wait here. The folder goes away with the app, whatever happened to a case.
+        self._inbox = tempfile.TemporaryDirectory(prefix=INBOX)
+        self.inbox = Path(self._inbox.name)
         self._tasks: set[asyncio.Task[None]] = set()
 
     async def open(self) -> None:
+        # A crash cannot clean up after itself, so the next start does.
+        for old in self.inbox.parent.glob(f"{INBOX}*"):
+            if old.stat().st_mtime < time.time() - DAY:
+                shutil.rmtree(old, ignore_errors=True)
         self._start(self._prepare())
 
     async def close(self) -> None:
@@ -130,6 +141,7 @@ class Desk:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         await self._client.aclose()
         self._driver.close()
+        self._inbox.cleanup()
 
     async def answers(self) -> bool:
         try:

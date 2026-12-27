@@ -17,7 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from cyberinv.investigate.board import Board
-from cyberinv.investigate.case import ORDER
+from cyberinv.investigate.case import ORDER, Clue
 from cyberinv.investigate.first import first_actions
 from cyberinv.investigate.models import Models, ModelsUnavailable
 from cyberinv.investigate.story import (
@@ -161,7 +161,7 @@ class Investigator:
         return machine.compile()
 
     def _serious(self) -> bool:
-        return any(clue.weight != "weak" for clue in self.board.case.clues)
+        return self.board.case.supported
 
     # Steps
 
@@ -308,7 +308,8 @@ class Investigator:
         tell = get_stream_writer()
         tell(StageStarted(stage="report"))
         if not self._serious():
-            self._no_sign(tell)
+            alone = [c for c in self.board.case.clues if c.weight != "weak"]
+            self._alone(tell, alone) if alone else self._no_sign(tell)
             return {}
         dropped = 0
         try:
@@ -548,6 +549,33 @@ class Investigator:
     def _names_a_group(self, text: str) -> bool:
         groups = (n for n, key in self.library.names.items() if key.startswith("G"))
         return any(name in text and re.search(rf"\b{re.escape(name)}\b", text) for name in groups)
+
+    def _alone(self, tell: Any, clues: list[Clue]) -> None:
+        """A few alerts that nothing else supports. Naming a break-in here would be a guess."""
+        clues = sorted(clues, key=lambda c: (ORDER[c.weight], c.lines[0]))
+        proof = tuple(c.id for c in clues[:4])
+        for clue in clues[:8]:
+            text = f"One alert on its own: {clue.title}."
+            tell(Claim(section="happened", text=text, proof=(clue.id,)))
+        ask = "Find out who or what caused each alert. Updates and installers cause many."
+        otherwise = (
+            "If nobody can explain one, treat it as a break-in: save the logs, and check who "
+        )
+        otherwise += "signed in around that time."
+        tell(Claim(section="do", text=ask, proof=proof, priority="now"))
+        tell(Claim(section="do", text=otherwise, proof=proof, priority="soon"))
+        many = "One unusual thing" if len(clues) == 1 else f"{len(clues)} unusual things"
+        tell(
+            Finished(
+                answer="not-enough",
+                summary=f"{many} happened, but nothing connects to a break-in. Real intrusions "
+                "usually raise several strong alerts within an hour.",
+                unknown=["Whether somebody you trust caused these alerts."],
+                dropped=0,
+                models=[],
+                limits=self._limits(),
+            )
+        )
 
     def _no_sign(self, tell: Any) -> None:
         tried = [c for c in self.board.case.clues if c.weight == "weak"]
