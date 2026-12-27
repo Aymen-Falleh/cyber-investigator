@@ -340,6 +340,10 @@ class Investigator:
                 summary = opening.text
             if not any(claim.section == "happened" for claim in kept):
                 kept.append(opening)
+            # Four questions are promised an answer. A model sometimes leaves one out.
+            for section, tool in (("next", "next_steps"), ("do", "defences")):
+                if not any(claim.section == section for claim in kept):
+                    kept += self._from_graph(state, section, tool, limit=3)
         except ModelsUnavailable:
             kept, answer = self._plain_report(state), "probably"
             summary = "The log shows signs of an attack. This report was written without a model."
@@ -390,15 +394,15 @@ class Investigator:
 
     def _reported(self) -> list[Claim]:
         """Reports to read next. Whether they describe the same attack is left open."""
-        return [
-            Claim(
-                section="resembles",
-                text=f"{self.board.sources[key].publisher} published a report on similar methods. "
-                "It shows what others did, not that it is the same attack.",
-                proof=(key,),
-            )
-            for key in self.related[:2]
-        ]
+        keys = tuple(self.related[:2])
+        if not keys:
+            return []
+        who = " and ".join(dict.fromkeys(self.board.sources[key].publisher for key in keys))
+        text = (
+            f"{who} described similar methods. "
+            "That shows what others did, not that it is the same attack."
+        )
+        return [Claim(section="resembles", text=text, proof=keys)]
 
     def _measured(self, verdict: TheoryJudged) -> TheoryJudged:
         """A model may reject a group, but only a clear lead allows it to say one fits."""
@@ -642,6 +646,22 @@ class Investigator:
             limits.append("No second model was available to check the sentences against the proof.")
         return limits
 
+    def _from_graph(self, state: State, section: str, tool: str, limit: int) -> list[Claim]:
+        """What a tool found, said by code. For when a model did not say it, or not well enough."""
+        noted = next((n for n in state["notes"] if n.startswith(tool)), "")
+        found = [s for s in self.board.sources.values() if f"[{s.id}]" in noted][:limit]
+        claims = []
+        for source in found:
+            name = re.sub(r" \([A-Z]+-?[\d.]+\)$", "", source.title)
+            if section == "next":
+                text = f"Look for signs of this in your other logs: {name}."
+                claims.append(Claim(section="next", text=text, proof=(source.id,)))
+            else:
+                claims.append(
+                    Claim(section="do", text=f"{name}.", proof=(source.id,), priority="later")
+                )
+        return [claim for claim in claims if self.board.problem(claim) is None]
+
     def _plain_report(self, state: State) -> list[Claim]:
         strong = [c for c in self.board.case.clues if c.weight == "strong"]
         serious = strong or [c for c in self.board.case.clues if c.weight == "medium"]
@@ -649,17 +669,7 @@ class Investigator:
             Claim(section="happened", text=f"{c.title}.", proof=(c.id,)) for c in serious[:10]
         ]
         for section, tool in (("do", "defences"), ("do", "repair"), ("next", "next_steps")):
-            for source in self.board.sources.values():
-                noted = next((n for n in state["notes"] if n.startswith(tool)), "")
-                if f"[{source.id}]" in noted and len(claims) < 24:
-                    claims.append(
-                        Claim(
-                            section="do" if section == "do" else "next",
-                            text=f"{source.title}.",
-                            proof=(source.id,),
-                            priority="soon" if section == "do" else None,
-                        )
-                    )
+            claims += self._from_graph(state, section, tool, limit=6)
         return [claim for claim in claims if self.board.problem(claim) is None]
 
     # Prompts

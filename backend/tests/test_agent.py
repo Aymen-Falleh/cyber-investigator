@@ -137,6 +137,13 @@ async def test_a_second_reader_can_refuse_what_the_proof_does_not_show():
     assert "customer" not in " ".join(c.text for c in strict["claim"])
 
 
+async def test_every_promised_question_is_answered_when_the_model_forgets_some():
+    story = await investigate(LONG_ATTACK, scripted([]))
+    assert {c.section for c in story["claim"]} == {"happened", "resembles", "next", "do"}
+    assert any(c.section == "do" and c.priority == "later" for c in story["claim"])
+    assert story["finished"][0].models
+
+
 async def test_a_failed_sentence_is_corrected_in_place():
     claims = [{"section": "happened", "text": "They copied it all.", "proof": ["E1"],
                "priority": "now"}]  # fmt: skip
@@ -233,7 +240,7 @@ UNKNOWN = Page("Some blog", "https://blog.test/a", "Turn everything off", 2)
 
 async def test_a_similar_report_is_shown_but_never_as_the_same_attack():
     story = await with_web(Pages(GOOD), [])
-    [claim] = [m for m in story if m.type == "claim" and "published a report" in m.text]
+    [claim] = [m for m in story if m.type == "claim" and "described similar methods" in m.text]
     assert "cisa.gov" in claim.text and "not that it is the same" in claim.text
     [source] = [m for m in story if m.type == "source" and m.id == claim.proof[0]]
     assert source.url == GOOD.url and "</web>" not in source.quote
@@ -250,7 +257,7 @@ async def test_one_unverified_site_is_not_enough():
     advice = {"section": "do", "text": "Turn it off.", "proof": ["S1"], "priority": "now"}
     story = await with_web(Pages(UNKNOWN), [advice])
     texts = [m.text for m in story if m.type == "claim"]
-    assert "Turn it off." not in texts and not any("published a report" in t for t in texts)
+    assert "Turn it off." not in texts and not any("described similar methods" in t for t in texts)
 
 
 async def test_the_repair_plan_is_ordered_and_leaves_out_products_nobody_mentioned():
