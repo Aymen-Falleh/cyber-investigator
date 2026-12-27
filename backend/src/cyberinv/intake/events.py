@@ -140,6 +140,7 @@ def parse_line(text: str, line: int) -> Event | None:
     service, stamp = "", None
     if not body.startswith("{") and (compose := _COMPOSE.match(body)):
         service, body = compose["service"], compose["rest"]
+    whole = body  # a UTC syslog time looks just like the one Docker adds
     if docker := _DOCKER_TIME.match(body):
         stamp, body = parse_time(docker[1]), docker[2]
 
@@ -170,7 +171,7 @@ def parse_line(text: str, line: int) -> Event | None:
     if match := _UVICORN.match(body):
         fields = _request_fields(match["request"], match["status"])
         return Event(line, "web", stamp, service, "", match["ip"], fields, raw)
-    if match := _SYSLOG.match(body):
+    if match := _SYSLOG.match(body) or _SYSLOG.match(whole):
         fields = {"program": match["program"], "message": match["message"]}
         who = _SSH_USER.search(match["message"])
         user, ip = (who["user"], who["ip"]) if who else ("", "")
