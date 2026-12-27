@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SHOTS } from "./shots.mjs";
+import { CASE, SHOTS } from "./shots.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : or);
@@ -110,29 +110,32 @@ const film = spawn("ffmpeg", [
 if (stills) fs.mkdirSync(stills, { recursive: true });
 
 let frames = 0;
-const sound = [];
+const said = [];
+const shots = [];
 for (const [number, shot] of SHOTS.entries()) {
   if (only.length && !only.includes(number) && !shot.always) continue;
   const code = (value) => (typeof value === "function" ? `(${value})()` : value);
   if (shot.start) await run(code(shot.start));
   await settle(shot.settle ?? 0.1);
   const total = Math.round(shot.seconds * fps);
+  const start = frames / fps;
   for (let frame = 0; frame < total; frame++) {
     for (const [at, action] of shot.at ?? []) if (Math.round(at * fps) === frame) await run(code(action));
     await run(`stage.at(${frame / fps}, ${shot.seconds}); film.step(${(1000 / fps) * (shot.speed ?? 1)})`);
     const line = await run("stage.line()");
-    if (line && sound.at(-1)?.line !== line && !shot.quiet) sound.push({ line, at: frames / fps, speed: shot.speed ?? 1 });
+    if (line && said.at(-1)?.line !== line && !shot.quiet) said.push({ line, at: frames / fps });
     const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 95 });
     const picture = Buffer.from(data, "base64");
     if (!film.stdin.write(picture)) await new Promise((done) => film.stdin.once("drain", done));
     if (stills && frame === Math.floor(total * 0.8)) fs.writeFileSync(path.join(stills, `${number}.jpg`), picture);
     frames++;
   }
+  shots.push({ name: shot.name, start, end: frames / fps });
   console.log(`shot ${number}: ${shot.name}, ends at ${(frames / fps).toFixed(1)} s`);
 }
 film.stdin.end();
 await new Promise((done) => film.on("close", done));
-fs.writeFileSync(`${out}.json`, JSON.stringify(sound, null, 1));
+fs.writeFileSync(`${out}.json`, JSON.stringify({ case: CASE, seconds: frames / fps, shots, said }, null, 1));
 socket.close();
 browser.kill();
 await wait(400);
