@@ -22,6 +22,7 @@ check() { grep -q "$2" <<<"$3" && echo "ok: $1" || { echo "MISSING: $1"; docker 
 check "the break-in is found" '"answer":"probably"' "$story"
 check "a repair is given" '"type":"repair"' "$story"
 check "methods are explained" 'Exploit Public-Facing' "$(curl -sf "$app/api/about/T1190")"
+docker compose exec -T app sh -c "touch data/x && rm data/x" && echo "ok: answers can be kept"
 check "the page is served" 'CyberInvestigator' "$(curl -sf "$app/")"
 problems=$(docker compose logs app 2>&1 | grep -E "WARNING|ERROR|Traceback|telemetry|No embedding model" || true)
 [ -z "$problems" ] || { echo "$problems"; exit 1; }

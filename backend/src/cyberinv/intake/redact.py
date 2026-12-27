@@ -12,12 +12,14 @@ from cyberinv.intake.events import Event
 
 # A name also starts after a written-out tab or line break, as in "\\tann" inside raw JSON.
 _START = r"(?:\b|(?<=\\[rnt]))"
-_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
 _IPV6 = re.compile(
     r"(?:(?<![\w:])|(?<=\\[rnt]))(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])"
 )
 _SID = re.compile(r"S-1-5-21(?:-\d+){3,4}\b")  # a Windows account number
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Printable characters written as %40 or %20. Others, as in %ADMIN%, are left alone.
+_ENCODED = re.compile(r"%(2[0-9A-F]|[3-6][0-9A-F]|7[0-9A-E])", re.I)
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _HOME = re.compile(r"(?i)((?:[A-Z]:\\+Users\\+|/home/|/Users/))([^\\/\s\"',;:|<>()]+)")
 
 
@@ -30,9 +32,15 @@ _SECRETS = (
         r"(?i)(\b(?:authorization|proxy-authorization)\b[\"']?\s*[:=]\s*[\"']?(?:\w+\s+)?)([^\s\"',;]+)"
     ),
     _secret(
-        r"(?i)(\b[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|session(?:id)?|cookie)\b"
+        r"(?i)(\b[\w-]*(?:password|passwd|passphrase|pass|pwd|secret|token|api[_-]?key|session(?:id)?|cookie)\b"
         r"[\"']?\s*[:=]\s*[\"']?)([^\s\"'&,;]+)"
     ),
+    _secret(
+        r"(?i)(\s--?(?:password|passwd|passphrase|pass|pwd|secret|token|api-?key)\s+)(\"[^\"]+\"|\S+)"
+    ),
+    _secret(r"(?i)(\s/(?:p|rp|pass|password|pwd):\s*)(\"[^\"]+\"|\S+)"),
+    _secret(r"(?i)(\bschtasks(?:\.exe)?\b.*?\s/r?p\s+)(?!/)(\"[^\"]+\"|\S+)"),
+    _secret(r"(?i)(\bnet1?(?:\.exe)?\"?\s+use\s+(?:\S+:\s+)?\\\\\S+\s+)(?![/])(\"[^\"]+\"|\S+)"),
     # Passwords given as program options: psexec -p, net use /user, rar -hp, mysql -p, curl -u
     _secret(r"(?i)(\b(?:psexec(?:64)?|sshpass|plink|pscp|winexe)\b.*?\s-p[w]?\s*)(\"[^\"]+\"|\S+)"),
     _secret(r"(?i)(\b(?:rar|7z|7za|mysql|mysqldump)(?:\.exe)?\b.*?\s-h?p)(\"[^\"]+\"|[^\s\"]+)"),
@@ -44,6 +52,12 @@ _SECRETS = (
     _secret(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)([^\s/@]+)(?=@)"),
     _secret(r"()(\beyJ[\w-]{10,}\.[\w-]+\.[\w-]*)"),
     _secret(r"()(\bAKIA[0-9A-Z]{16}\b)"),
+)
+# Names inside the messages of Linux: useradd, usermod, su, sudo, passwd.
+_NAMED = re.compile(
+    r"^new user: name=(?P<a>[^,\s]+)|\b(?:add|remove) '(?P<b>[^']+)' (?:to|from)\b"
+    r"|\b(?:opened|closed) for user (?P<c>[^\s(]+)|\bpassword changed for (?P<d>\S+)"
+    r"|^\s*(?P<e>[\w.-]+) : (?:TTY|PWD|USER|command not allowed)"
 )
 # Listed by hand: Python's is_private also covers documentation and other reserved ranges.
 _INTERNAL = [
@@ -79,6 +93,10 @@ _PUBLIC_DOMAINS = {
 }
 
 
+def internal(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return address.is_loopback or any(address in network for network in _INTERNAL)
+
+
 class Redactor:
     def __init__(self) -> None:
         self._aliases: dict[tuple[str, str], str] = {}
@@ -104,6 +122,8 @@ class Redactor:
                 self._aliases.setdefault(("HOST", short), alias)
         domain, _, user = event.user.rpartition("\\")
         self._person(user, domain)
+        for found in _NAMED.finditer(str(event.fields.get("message", ""))[:2000]):
+            self._person(next(name for name in found.groups() if name), "")
         if event.kind == "windows":
             for role in ("Subject", "Target"):
                 name = str(event.fields.get(f"{role}UserName") or "")
@@ -124,10 +144,17 @@ class Redactor:
             return match[0]
         if address.is_loopback or address.is_unspecified:
             return match[0]
-        internal = any(address in network for network in _INTERNAL)
-        return self._alias("INTERNAL_IP" if internal else "EXTERNAL_IP", match[0])
+        return self._alias("INTERNAL_IP" if internal(address) else "EXTERNAL_IP", match[0])
+
+    def short(self, value: str, limit: int) -> str:
+        """Cut first, because a line can be very long, and again when names became longer."""
+        return self.text(value[: limit * 8])[:limit]
 
     def text(self, value: str) -> str:
+        for _ in range(3):  # "ann%40corp" hides an address, "%2540" hides it twice
+            value, changed = _ENCODED.subn(lambda m: chr(int(m[1], 16)), value)
+            if not changed:
+                break
         for pattern in _SECRETS:
             value = pattern.sub(r"\1[SECRET]", value)
         value = _SID.sub("[ACCOUNT]", value)

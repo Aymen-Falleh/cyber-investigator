@@ -15,7 +15,7 @@ from typing import Literal
 
 from cyberinv.detect.processes import Family, ProcessTree, process_id
 from cyberinv.detect.sigma import SigmaDetector, SigmaHit
-from cyberinv.detect.signin import SigninDetector
+from cyberinv.detect.signin import ADMIN_WORK, SigninDetector
 from cyberinv.detect.web import Finding, WebDetector
 from cyberinv.intake.events import Event, Kind
 from cyberinv.intake.merge import Origins
@@ -274,12 +274,12 @@ class CaseBuilder:
         clues = [*self._drafts.values(), *(self._from_finding(f) for f in found)]
         clues.sort(key=lambda c: c.lines[0])
         # Our own web and sign-in rules already look at many lines before they speak.
-        case.supported |= any(f.outcome == "possible" for f in found)
+        case.supported |= any(f.outcome == "possible" and f.rule not in ADMIN_WORK for f in found)
         # Names are learned while reading, so text is only cleaned once everything was read.
         clean = case.redactor.text
         for number, clue in enumerate(clues, start=1):
             clue.id = f"E{number}"
-            clue.sample = clean(clue.sample)[:MAX_SAMPLE]
+            clue.sample = case.redactor.short(clue.sample, MAX_SAMPLE)
             clue.host, clue.address, clue.why = (
                 clean(clue.host),
                 clean(clue.address),

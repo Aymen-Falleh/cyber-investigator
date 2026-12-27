@@ -15,6 +15,12 @@ from cyberinv.investigate.story import Claim, Program, SourceFound
 MAX_PROCESSES = 60
 IDS = re.compile(r"\b(?:T\d{4}(?:\.\d{3})?|[GSM]\d{4}|CVE-\d{4}-\d{4,}|CWE-\d+|CAPEC-\d+)\b")
 LINK = re.compile(r"https?://|www\.|\]\(", re.I)
+# Commands that fetch or start something, and addresses to fetch it from.
+RUNS = re.compile(
+    r"\b(?:curl|wget|iwr|iex|invoke-\w+|certutil|bitsadmin|bash|sh -c|powershell -\w+)\b"
+    r"|[|`]|\$\(|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|sh|ru|cn|xyz|top|info|dev|app)\b(?:/\S*)?",
+    re.I,
+)
 BLAME = re.compile(
     r"\b(?:was|were|is|are)\s+"
     r"(?:(?:done|carried out|performed|conducted|committed|launched)\s+)?by\b"
@@ -46,7 +52,7 @@ class Board:
             self.exhibits[key] = Program(
                 id=key,
                 name=clean(process.name),
-                command=clean(process.command)[:300],
+                command=self.case.redactor.short(process.command, 300),
                 line=process.line,
                 file=self.case.origins.of(process.line)[0],
                 row=self.case.origins.of(process.line)[1],
@@ -99,6 +105,16 @@ class Board:
         """Links and blame are never the model's to write, also outside of claims."""
         return bool(LINK.search(text) or BLAME.search(text))
 
+    def _advice(self, claim: Claim) -> str | None:
+        """Text in a log must never become an instruction, so advice needs a published page."""
+        pages = [p for p in claim.proof if p in self.sources]
+        if not pages:
+            return "advice without a published source"
+        said = " ".join(self._covers(p)[1].lower() for p in pages)
+        if any(m[0].lower() not in said for m in RUNS.finditer(claim.text)):
+            return "advice to run something that its source does not mention"
+        return None
+
     def problem(self, claim: Claim) -> str | None:
         """Why this claim must not be shown, or None when it holds."""
         if not claim.proof:
@@ -110,6 +126,8 @@ class Board:
             return "only one unverified site says this"
         if LINK.search(claim.text):
             return "contains a link"
+        if claim.section == "do" and (problem := self._advice(claim)):
+            return problem
         # Case matters: many tools share a name with an ordinary word, such as Net or Play.
         named = {
             key

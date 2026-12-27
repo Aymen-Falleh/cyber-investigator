@@ -23,7 +23,7 @@ ADD --chmod=644 --checksum=sha256:e6aa5e656466a73d7c3111e9a3378bd13e5b93af30eaac
     https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/resolve/d8c86521100d3556476a063fc2342036d45c106f/onnx/model_int8.onnx ./embedder/
 ADD --chmod=644 --checksum=sha256:91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854 \
     https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/resolve/d8c86521100d3556476a063fc2342036d45c106f/tokenizer.json ./embedder/
-RUN useradd --system --uid 10001 app
+RUN useradd --system --uid 10001 app && mkdir data && chown app data
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "cyberinv.main:app", "--host", "0.0.0.0", "--port", "8000"]

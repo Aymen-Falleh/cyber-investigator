@@ -8,11 +8,13 @@ from contextlib import asynccontextmanager
 from itertools import chain, islice
 from pathlib import Path
 from typing import IO, Annotated
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, UploadFile
 from fastapi import Path as PathParam
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
+from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, Field
 
 from cyberinv.config import get_settings
@@ -50,11 +52,31 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="CyberInvestigator", lifespan=lifespan)
 
 
+def _ours(request: Request) -> bool:
+    """Whether a request comes from the app's own page, or from a program such as curl.
+
+    Another website can point its own name at this computer, so the name is checked too.
+    """
+    host = request.headers.get("host", "")
+    try:
+        name = urlsplit(f"//{host}").hostname
+    except ValueError:
+        return False
+    if name not in get_settings().allowed_hosts:
+        return False
+    if request.method in ("GET", "HEAD"):
+        return True
+    if site := request.headers.get("sec-fetch-site"):  # set by the browser, not by the page
+        return site in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    return origin is None or urlsplit(origin).netloc == host
+
+
 @app.middleware("http")
 async def protect(request: Request, call_next):  # type: ignore[no-untyped-def]
     # The app has no accounts, so another website must not be able to use it from a browser.
-    if request.method == "POST" and request.headers.get("sec-fetch-site") == "cross-site":
-        return Response(status_code=403)
+    if not _ours(request):
+        return Response("This address is not allowed.", status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -165,7 +187,11 @@ async def ask(run: Annotated[Run, Depends(_run)], question: Question) -> list[Me
         if run.questions.asked >= MAX_QUESTIONS:
             raise HTTPException(429, f"A case can have {MAX_QUESTIONS} questions.")
         start = len(run.messages)
-        for message in await run.questions.ask(question.text):
+        try:
+            answers = await run.questions.ask(question.text)
+        except (DriverError, Neo4jError) as error:
+            raise HTTPException(503, "The knowledge graph does not answer. Try again.") from error
+        for message in answers:
             run.say(message)
         return run.messages[start:]
 

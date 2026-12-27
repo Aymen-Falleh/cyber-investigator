@@ -21,7 +21,7 @@ from typing import Any
 import httpx
 import numpy as np
 from neo4j import Driver
-from neo4j.exceptions import DriverError, Neo4jError, TransientError
+from neo4j.exceptions import AuthError, DriverError, Neo4jError, TransientError
 
 from cyberinv.config import Settings
 from cyberinv.detect.sigma import SigmaDetector, own_rules
@@ -196,6 +196,8 @@ class Desk:
                         load, self._driver, knowledge, knowledge.version, vectors
                     )
                 self.ready = True
+            except AuthError:
+                raise  # a wrong password does not become right by waiting
             except (DriverError, Neo4jError, OSError) as error:
                 log.warning("Waiting for the database: %s", type(error).__name__)
                 await asyncio.sleep(3)

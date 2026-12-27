@@ -94,7 +94,8 @@ def scripted(claims, verdict="fits", refuse="", fix="", group="G0001"):
         elif "readings" in fields:
             asked = body["contents"][0]["parts"][0]["text"]
             wrong = [n for n in range(1, 9) if refuse and f"{n}. {refuse}" in asked]
-            answer = {"readings": [{"number": n, "holds": "no", "problem": "x"} for n in wrong]}
+            answer = {"readings": [{"number": n, "holds": "no" if n in wrong else "yes",
+                                    "problem": "x"} for n in range(1, 60)]}  # fmt: skip
         elif "corrections" in fields:
             answer = {"corrections": [{"number": 1, "text": fix}] if fix else []}
         else:
@@ -149,7 +150,7 @@ async def test_a_failed_sentence_is_corrected_in_place():
 
 
 async def test_a_second_reader_never_costs_the_user_the_advice():
-    claims = [{"section": "do", "text": "Update the site.", "proof": ["E1"], "priority": "now"},
+    claims = [{"section": "do", "text": "Update the site.", "proof": ["S1"], "priority": "now"},
               {"section": "happened", "text": "They took it all.", "proof": ["E1"],
                "priority": "now"}]  # fmt: skip
     story = await investigate(ATTACK, scripted(claims, refuse="They took"))

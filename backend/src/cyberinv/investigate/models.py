@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, TypeVar
@@ -26,6 +27,7 @@ GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{model}:genera
 GROQ = "https://api.groq.com/openai/v1/chat/completions"
 LONGEST_WAIT = 20.0  # seconds; a longer wait means the quota is gone, so move on
 MAX_OUTPUT = 4000
+REFUSED = {401: 3600, 403: 3600, 404: 3600}  # seconds without this model, by its reply
 
 
 class ModelsUnavailable(Exception):
@@ -104,10 +106,11 @@ class Models:
         schema = strict_schema(answer)
         chain = _others_first(self.chain) if other else list(self.chain)
         stored = self._stored(chain, system, question, schema)
-        if stored and stored.exists():
-            saved = json.loads(stored.read_text(encoding="utf-8"))
-            self.used.append(saved["model"])
-            return answer.model_validate(saved["answer"])
+        if stored and (saved := _kept(stored)):
+            with suppress(ValidationError):
+                known = answer.model_validate(saved["answer"])
+                self.used.append(saved["model"])
+                return known
 
         for provider in sorted(chain, key=lambda p: p.model in self.slow):
             if self.resting.get(provider.model, 0) > time.monotonic():
@@ -129,13 +132,16 @@ class Models:
                     log.warning("%s failed: %s", provider.model, type(error).__name__)
                     if isinstance(error, httpx.TimeoutException):
                         self.slow.add(provider.model)
+                    if isinstance(error, httpx.HTTPStatusError):
+                        # A refused key stays refused. Asking again would only use up the budget.
+                        rest = REFUSED.get(error.response.status_code, 60)
+                        self.resting[provider.model] = time.monotonic() + rest
                     break
                 else:
                     self.used.append(provider.model)
                     if stored:
-                        stored.parent.mkdir(parents=True, exist_ok=True)
                         saved = {"model": provider.model, "answer": result.model_dump(mode="json")}
-                        stored.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+                        _keep(stored, saved)
                     return result
         raise ModelsUnavailable
 
@@ -187,6 +193,23 @@ class Models:
             parts = data["candidates"][0]["content"]["parts"]
             return "".join(part.get("text", "") for part in parts if not part.get("thought"))
         return str(data["choices"][0]["message"]["content"])
+
+
+def _kept(path: Path) -> dict[str, Any] | None:
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return saved if isinstance(saved, dict) and {"model", "answer"} <= saved.keys() else None
+
+
+def _keep(path: Path, saved: dict[str, Any]) -> None:
+    """Keeping answers saves quota. A case must never fail because it is not possible."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    except OSError as error:
+        log.warning("Answers cannot be kept: %s", type(error).__name__)
 
 
 def _others_first(chain: Sequence[Provider]) -> list[Provider]:

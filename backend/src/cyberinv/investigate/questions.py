@@ -5,6 +5,7 @@ second model reads each sentence about the log next to it. A sentence that fails
 honest "I cannot tell" is a good answer.
 """
 
+import asyncio
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -65,14 +66,15 @@ class Questions:
             who.models.budget = who.models.calls + CALLS_EACH
             who.models.patience = 3.0  # someone is waiting for this answer
         asked = brief(board.case.redactor.text(question), MAX_WORDS)
-        found = who.tools.search_knowledge(asked).found
+        found = (await asyncio.to_thread(who.tools.search_knowledge, asked)).found
         try:
             reply = await self._reply(asked, found)
             if reply.look_up.strip() and reply.result != "off_topic":
-                more = [who.tools.search_knowledge(brief(reply.look_up, 80)).found]
+                words = brief(reply.look_up, 80)
+                more = [(await asyncio.to_thread(who.tools.search_knowledge, words)).found]
                 if who.tools.web:
                     who.tools.web.left = max(who.tools.web.left, 1)
-                    more.append((await who.tools.search_web(brief(reply.look_up, 80))).found)
+                    more.append((await who.tools.search_web(words)).found)
                 reply = await self._reply(asked, "\n".join([found, *more]))
         except ModelsUnavailable:
             return [Answered(question=asked, result="no_model", sentences=[])]

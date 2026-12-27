@@ -527,10 +527,12 @@ class Investigator:
         except ModelsUnavailable:
             self.unread = True
             return kept, problems
-        for reading in reply.readings:
-            if 1 <= reading.number <= len(facts) and reading.holds != "yes":
-                why = brief(reading.problem, 200) or "its proof does not show this"
-                claim = facts[reading.number - 1]
+        read = {reading.number: reading for reading in reply.readings}
+        for number, claim in enumerate(facts, start=1):
+            reading = read.get(number)
+            if reading is None or reading.holds != "yes":  # a sentence nobody read is not proven
+                why = reading and brief(reading.problem, 200)
+                why = why or "its proof does not show this"
                 log.info("doubted, %s: %s %s", why, claim.text, claim.proof)
                 problems.append((claim, why))
         failed = [claim for claim, _ in problems]
@@ -626,7 +628,8 @@ class Investigator:
     def _limits(self) -> list[str]:
         case, limits = self.board.case, []
         for start, end in case.gaps[:3]:
-            limits.append(f"Nothing was logged from {start:%d %b %H:%M} to {end:%H:%M} UTC.")
+            day = "%d %b %H:%M" if end.date() != start.date() else "%H:%M"
+            limits.append(f"Nothing was logged from {start:%d %b %H:%M} to {end:{day}} UTC.")
         if self._unreadable():
             limits.append("More than half of the lines are in a format that was not recognised.")
         if "web" in case.kinds and set(case.kinds) <= {"web", "text"}:
