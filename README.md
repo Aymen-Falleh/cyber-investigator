@@ -61,6 +61,7 @@ flowchart LR
 | The same on CISA's own reports, written by others | **62%**, ordinary vector search 45% |
 | Known steps found in our own web lab, which the rules were also written with | 7 of 7, with no normal visitor accused |
 | Planned methods found in an attack recording never seen before | 6 of 16: quiet steps look like daily work |
+| Answers general security questions, against the same model alone | **Not better yet:** 40% right on 20 new questions, the model alone 80%, though mostly without a source |
 | Healthy Windows computers called hacked | 0 of 2, over 370,000 events |
 | Real web servers called hacked | 0 of 2, over 61,000 requests |
 

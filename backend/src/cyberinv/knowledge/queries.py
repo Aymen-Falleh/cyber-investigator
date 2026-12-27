@@ -124,6 +124,14 @@ MATCH (n:Entity)
   SEARCH n IN (VECTOR INDEX entity_meaning FOR $wanted LIMIT $limit) SCORE AS score
 RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description AS description, score
 """
+# What reports say about one item, nearest to the question first.
+SAID = """
+MATCH (n:Entity {id: $id})-[r:USES|DESCRIBES]->(t)
+WHERE r.embedding IS NOT NULL
+RETURN t.id AS id, t.name AS name, r.description AS text, r.source_titles[0] AS title,
+       coalesce(r.source_urls[0], n.url) AS url
+ORDER BY vector.similarity.cosine(r.embedding, $wanted) DESC, id LIMIT $limit
+"""
 NEAR, RRF = 30, 60
 
 
@@ -175,6 +183,20 @@ class Graph:
 
     def paths(self, group: str, techniques: Sequence[str]) -> list[Row]:
         return self._read(PATHS, group=group, techniques=list(techniques))
+
+    def near(self, text: str, limit: int = 6) -> list[str]:
+        """Ids of the items whose own text is nearest in meaning. Good for questions."""
+        if self._embedder is None:
+            return []
+        wanted = self._embedder.question(text).tolist()
+        return [row["id"] for row in self._read(ITEMS_BY_MEANING, wanted=wanted, limit=limit)]
+
+    def said(self, item: str, text: str, limit: int = 5) -> list[Row]:
+        """Sentences from reports about one item that come closest to a question."""
+        if self._embedder is None:
+            return []
+        wanted = self._embedder.question(text).tolist()
+        return self._read(SAID, id=item, wanted=wanted, limit=limit)
 
     def search(self, text: str, limit: int = 8) -> list[Row]:
         """Items by name, and items that sentences from reports lead to, by word and by meaning."""

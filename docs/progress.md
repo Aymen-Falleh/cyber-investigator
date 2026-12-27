@@ -48,10 +48,10 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - **Done when:** all samples finish within budget, every claim has proof, all four questions are answered or marked unknown, every action has a working stored link, and failures of either provider are handled
 
 ### 5. Measurement
-- [ ] Compare: model alone, vector RAG, graph ranking alone, full Graph RAG agent
+- [ ] Compare: model alone, vector RAG, the app. Done twice, and the app did not win at general questions. The third test, on 30 new questions, is prepared
 - [x] Held-out reports, split by group into tuning and test sets; report test results only
 - [x] Metrics: retrieval, group top 1/3/5, claim support on the two recorded cases, attack steps found, "cannot tell" on healthy computers. Not measured: how many steps the program families add, and the cost of an average case
-- [x] 60 questions across user types and attack types, including ones to decline or answer "unknown". 40 of them are used, because of the free daily limit
+- [x] 60 questions across user types and attack types, including ones to decline or answer "unknown", and 30 new ones for the final test
 - [x] Check citations: every sentence of the recorded cases read by hand next to its log lines
 - [x] Hints such as "APT29" are not in what the model reads. The matching does not find the intended group on this log, and the evaluation says so
 - [x] `docs/evaluation.md`, including weak results and the small number of full log cases

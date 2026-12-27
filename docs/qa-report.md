@@ -37,6 +37,8 @@ Fixed unless the last section says otherwise.
 | "They read passwords", "sensitive files", "to hide their tracks": more than the log shows | The model tells a good story, and the second model let it pass | Code refuses these claims, and the model gets one chance to say only what is shown |
 | The report could leave out "what may come next" | The model stopped after the first list | One list per question, and the graph fills in what is still missing |
 | "What should I do first?" was sometimes not answered | An answer could not cite the report's own actions | It can |
+| General questions such as "What is Log4Shell and how is it fixed?" were called off topic or got a fact about the case | The search was made for clues, and pages were cut before the useful part | Questions have their own search, with repairs and defences |
+| Correct answers were thrown away | The second model returned nothing, which counted as "no" | An empty reply goes to the next model |
 | Another website could have used the app | Only one browser header was checked | Host and origin are checked |
 | A library sent usage data | On by default | Off, and tested |
 

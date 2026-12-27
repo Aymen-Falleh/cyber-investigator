@@ -20,6 +20,8 @@ from cyberinv.knowledge.ranking import GroupRanker, Match
 
 ATTACK = "https://attack.mitre.org"
 SHORT = 220
+CALLED = ("Technique", "Weakness", "Group", "Software", "AttackPattern", "Campaign")
+LONG = 480  # enough of a page to answer a question from it
 REPORT_SITES = ("thedfirreport.com", "cisa.gov/news-events/cybersecurity-advisories")
 PER_PHASE = 3
 TOO_GENERAL = ("T1059", "T1587", "T1588")  # says nothing about what happened
@@ -78,6 +80,9 @@ class Library:
     ranker: GroupRanker
     forecaster: Forecaster
     names: dict[str, str]
+    asked_by: dict[str, str]  # a name people use in a question, in lower case -> its id
+    repairs: dict[str, str]  # weakness -> the one we have a tested repair for, often its parent
+    helps: dict[str, list[tuple[str, str]]]  # method -> (what reduces it, how)
     early: set[str]  # steps before a break-in, which leave nothing in the logs of the victim
 
     @classmethod
@@ -95,7 +100,29 @@ class Library:
             if edge.kind == "SERVES":
                 purposes.setdefault(edge.start, set()).add(edge.end)
         early = {step for step, served in purposes.items() if served <= BEFORE}
-        return cls(knowledge, graph, ranker, Forecaster(ranker), names, early)
+        asked_by = {
+            name.lower(): node.id
+            for kind in reversed(CALLED)  # the first kind wins a name that several share
+            for node in knowledge.of_kind(kind)
+            for name in (*node.aliases, node.name)
+            if len(name) >= 5
+        }
+        asked_by |= {key.lower(): key for key in knowledge.nodes}
+        parents = {edge.start: edge.end for edge in knowledge.edges if edge.kind == "PART_OF"}
+        repairs: dict[str, str] = {}
+        for key in knowledge.nodes:
+            above, steps = key, 0
+            while above not in FIXES and above in parents and steps < 4:
+                above, steps = parents[above], steps + 1
+            if above in FIXES:
+                repairs[key] = above
+        helps: dict[str, list[tuple[str, str]]] = {}
+        for edge in knowledge.edges:
+            if edge.kind == "MITIGATES" and edge.description:
+                helps.setdefault(edge.end, []).append((edge.start, edge.description))
+        return cls(
+            knowledge, graph, ranker, Forecaster(ranker), names, asked_by, repairs, helps, early
+        )
 
     def name(self, key: str) -> str:
         node = self.knowledge.nodes.get(key)
@@ -187,6 +214,58 @@ class Tools:
                 report = self.board.cite(title, passage["url"], {row["id"]}, quote)
                 result.sources.append(report.id)
                 lines.append(f"[{report.id}] seen in {passage['by']}: {quote}")
+        result.found = "\n".join(lines) or result.found
+        return result
+
+    def for_question(self, question: str) -> Result:
+        """Pages to answer a question from: what it names, what it means, and what helps.
+
+        The other search looks for the method behind something an intruder did. A question needs
+        more text of fewer items, and the way to repair or prevent them.
+        """
+        library, words = self.library, f" {re.sub(r'[^a-z0-9.+-]+', ' ', question.lower())} "
+        nodes = library.knowledge.nodes
+        named = sorted((n for n in library.asked_by if f" {n} " in words), key=len, reverse=True)
+        # Some methods are called just "Server" or "Tool". They count when written as a name.
+        called = [
+            key
+            for name in named
+            if (key := library.asked_by[name])
+            and (nodes[key].kind != "Technique" or " " in name or nodes[key].name in question)
+            and nodes[key].name != "Server"
+        ]
+        near = library.graph.near(question)
+        found = [row["id"] for row in library.graph.search(question, limit=4)]
+        result, lines = Result("Nothing found."), []
+
+        def tell(title: str, url: str, about: set[str], text: str) -> None:
+            if not text.strip():
+                return
+            source = self.board.cite(title, url, about, brief(text, LONG))
+            if source.id not in result.sources:
+                result.sources.append(source.id)
+                lines.append(f"[{source.id}] {source.title}: {source.quote}")
+
+        for place, key in enumerate(list(dict.fromkeys([*called[:3], *near, *found]))[:9]):
+            node = nodes.get(key)
+            if node is None:
+                continue
+            tell(f"{node.name} ({key})", node.url, {key}, node.description)
+            if fix := FIXES.get(library.repairs.get(key, "")):
+                tell(fix.title, fix.url, {key}, f"{fix.action} {' '.join(fix.steps)}")
+            elif place < 4 and node.extra.get("fixes"):
+                fixes = " ".join(brief(text, 230) for text in node.extra["fixes"][:2])
+                tell(f"How to fix {node.name} ({key})", node.url, {key}, fixes)
+            if place < 4:
+                for helper, how in library.helps.get(key, [])[:3]:
+                    page = nodes[helper]
+                    tell(
+                        f"{page.name} ({helper}), against {node.name}", page.url, {key, helper}, how
+                    )
+            if key in called and node.kind in ("Group", "Software", "Campaign", "Report"):
+                for row in library.graph.said(key, question):
+                    text = f"{node.name}: {row['text']}"
+                    tell(row["title"] or node.name, row["url"], {key, row["id"]}, text)
         result.found = "\n".join(lines) or result.found
         return result
 

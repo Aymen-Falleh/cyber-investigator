@@ -102,6 +102,50 @@ The 95% intervals of the last row are 0.713 to 0.766 and 0.461 to 0.610. For ord
 - Searching report sentences by keywords alone gets 0.750 on the first test. Vectors help mostly on
   text by other authors.
 
+## Answering questions
+
+`evals/answers.py` asks three systems the same questions about the web lab and about security in
+general. The same small model (Gemini Flash-Lite) writes for all three.
+
+- **Model alone:** may use everything it knows.
+- **Ordinary RAG:** the same, plus the eight items nearest in meaning.
+- **CyberInvestigator:** may only say what a stored text or a log line proves.
+
+A model from another company compares each answer with the fact that a right answer must contain.
+
+**The first try, 40 questions. The app did not win:**
+
+| | Right | Partly | Wrong | Factual answers without a working source |
+|---|---|---|---|---|
+| Model alone | 60% | 15% | 25% | 20 of 34 |
+| Ordinary RAG | 55% | 38% | 8% | 3 of 34 |
+| CyberInvestigator | 52% | 28% | 20% | 8 of 34 |
+
+Reading the wrong answers showed why. The search was built to recognise what an intruder did, not
+to answer questions, and only the first 220 letters of a page reached the model. So "How do I fix
+SQL injection?" never saw the fix, although it was in the graph. Now questions have their own
+search: what the question names, what it means, and the links to repairs and defences.
+
+**The second try, 20 questions it had not seen. Still worse:**
+
+| | Right | Partly | Wrong | Factual answers without a working source |
+|---|---|---|---|---|
+| Model alone | 80% | 10% | 10% | 13 of 16 |
+| Ordinary RAG | 60% | 30% | 10% | 1 of 16 |
+| CyberInvestigator | 40% | 25% | 35% | 6 of 16 |
+
+This time five of the seven wrong answers were empty, and our own check was the cause. The
+second model sometimes returned nothing, which counted as "not proven", and it refused general
+knowledge that was not word for word in its source. Both are changed. **The effect is not measured
+yet:** the 30 questions for it, in `evals/questions-new.json`, were written before the app saw them.
+
+**What this means today**
+- For a general question, a model alone is right more often. What it lacks is proof: most of its
+  factual answers came without a working source.
+- The app shows nothing that it cannot trace to a source, and pays for that with more "cannot tell".
+- The numbers are small, one question is 2.5 or 5 points, and the marks come from a model that had also
+  checked some sentences of the app.
+
 ## Suggesting what to check next
 
 Half of each report's steps are hidden, along with its whole group. Ten suggestions recover 30.9% of what they could, against 26.2% for simply naming the most common techniques (gain 3.1 to 6.3 points, 95% interval, 183 test reports). See [decision 4](decisions/0004-next-steps.md).
