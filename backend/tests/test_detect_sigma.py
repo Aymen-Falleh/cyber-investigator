@@ -1,6 +1,6 @@
 import json
 
-from cyberinv.detect.sigma import SigmaDetector, sources_of
+from cyberinv.detect.sigma import SigmaDetector, own_rules, sources_of
 from cyberinv.intake.events import parse_line
 
 
@@ -70,3 +70,17 @@ def test_bad_and_oversized_rules_are_reported_not_fatal():
 def test_strange_event_ids_are_ignored():
     assert sources_of({"Channel": "Security", "EventID": "abc"}) == ()
     assert sources_of({}) == ()
+
+
+def test_disguised_file_name_is_found_even_when_garbled():
+    detector = SigmaDetector(own_rules())
+    assert detector.skipped == []
+    hidden = "\u202e"
+    garbled = hidden.encode().decode("cp1252")
+    found = titles(
+        detector,
+        event(1, CommandLine=f"C:\\a\\{hidden}cod.3aka3.scr /S"),
+        event(2, CommandLine=f"C:\\a\\{garbled}cod.3aka3.scr /S"),
+        event(3, CommandLine="C:\\a\\document.scr /S"),
+    )
+    assert [line for line, _ in found] == [1, 2]

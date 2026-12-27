@@ -12,6 +12,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import blake2b
+from importlib import resources
 from typing import Any
 
 import yaml
@@ -188,6 +189,13 @@ class _Group:
         log = EventLogSource(product="windows", **{kind: name})
         hits = matcher.match(SigmaEvent(timestamp=_EPOCH, logsource=log, data=data))
         return tuple(hit.rule for hit in hits if isinstance(hit.rule, SigmaRule))
+
+
+def own_rules() -> list[str]:
+    """Rules written for this project, where the public ones have gaps."""
+    folder = resources.files("cyberinv.detect") / "rules"
+    files = sorted((f for f in folder.iterdir() if f.name.endswith(".yml")), key=lambda f: f.name)
+    return [f.read_text("utf-8") for f in files]
 
 
 class SigmaDetector:
