@@ -111,7 +111,9 @@ class Board:
             place = f" on {clue.host}" if clue.host else ""
             asked = f" {ASKED}" if clue.nobody else ""
             many = f"{clue.count} times{place}"
-            return f"{proof} (log, {many}): {clue.title}.{asked} {clue.sample}"
+            # Our own web and sign-in rules look at many lines. One example alone would mislead.
+            why = f" {clue.why}" if clue.weakness and not clue.nobody else ""
+            return f"{proof} (log, {many}): {clue.title}.{why}{asked} {clue.sample}"
         if exhibit := self.exhibits.get(proof):
             return f"{proof} (program start in the log): {exhibit.name} {exhibit.command}"
         if action := self.actions.get(proof):

@@ -8,9 +8,11 @@ lab. They differ only in what else they may use:
   alone   what the model knows. It is asked to name web pages as sources.
   vector  the same, and the 8 items whose text is nearest in meaning, as in ordinary RAG
   graph   the search of the app, with links to reports, and the check of every sentence
-One model of another company, which wrote and read nothing before, marks all answers against the
-fact that a right answer must contain. It is not told which system wrote an answer.
-The free daily limit does not cover all 60 questions, so every third one is left out.
+One model of another company marks all answers against the fact that a right answer must contain.
+It is not told which system wrote an answer, but it had checked some sentences of the app before.
+Read its marks yourself: they are saved in CACHE_FOLDER.
+The 60 questions in questions.json were used to improve the app. The 30 in questions-new.json were
+written afterwards and are the fair test. They are counted separately.
 """
 
 import asyncio
@@ -49,7 +51,9 @@ For general questions, use what you know about security. If the question is abou
 log cannot show the answer, say so. Decline questions that ask for help with an attack or that
 have nothing to do with security.
 Give the full addresses of the web pages that prove your answer as sources."""
-AT_ONCE, JUDGE_MODEL = 10, "openai/gpt-oss-120b"
+AT_ONCE = 10
+JUDGE_MODEL = "qwen/qwen3.8-27b"
+READERS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]  # check the sentences of the app
 
 
 class Plain(BaseModel):
@@ -79,7 +83,7 @@ class OneWriter(Models):
     """The same model writes every answer. Falling back to another one would blur the comparison."""
 
     async def ask(self, answer, system, question, *, other=False):  # type: ignore[no-untyped-def]
-        readers = [p for p in self.chain if p.kind != self.chain[0].kind and p.model != JUDGE_MODEL]
+        readers = [p for p in self.chain if p.model in READERS]
         asked = Models(readers if other else self.chain[:1], self.client, self.cache, budget=99)
         asked.patience = 65
         for _ in range(6):
@@ -91,11 +95,10 @@ class OneWriter(Models):
         raise ModelsUnavailable
 
 
-async def main() -> None:
+async def main(name: str) -> None:
     cache, settings = Path(sys.argv[1]), get_settings()
     cache.mkdir(parents=True, exist_ok=True)
-    asked = json.loads((Path(__file__).parent / "questions.json").read_text(encoding="utf-8"))
-    asked = [question for n, question in enumerate(asked) if n % 3 != 2]
+    asked = json.loads((Path(__file__).parent / name).read_text(encoding="utf-8"))
     known = snapshot.read(PACKAGED / "knowledge.json.gz")
     embedder = Embedder(settings.embedder, PROMPT, threads=6)
     nodes = list(known.nodes.values())
@@ -112,7 +115,7 @@ async def main() -> None:
             return OneWriter(providers(settings), client, cache=cache / "calls", budget=100)
 
         only = [p for p in providers(settings) if p.model == JUDGE_MODEL]
-        marker = Models(only, client, cache=cache / "calls", budget=60)
+        marker = Models(only, client, cache=cache / "calls", budget=99, patience=65)
 
         answers: dict[str, list[tuple[str, list[str]]]] = defaultdict(list)
         for _, question, _, _ in asked:
@@ -159,7 +162,8 @@ async def main() -> None:
                 {"question": q[1], "kind": q[0], "fact": q[2], "answer": a, "pages": p, "right": m}
                 for q, (a, p), m in zip(asked, given, marks, strict=True)
             ]
-        (cache / "answers.json").write_text(json.dumps(saved, indent=1, ensure_ascii=False))
+        text = json.dumps(saved, indent=1, ensure_ascii=False)
+        (cache / f"answers-{name}").write_text(text, encoding="utf-8")
         await client.aclose()
 
 
@@ -180,7 +184,15 @@ async def judge(models: Models, asked: list, given: list[tuple[str, list[str]]])
             f"{n}. Question: {asked[n][1]}\nFact: {asked[n][2]}\nAnswer: {given[n][0]}"
             for n in block
         )
-        reply = await models.ask_patiently(Marks, JUDGE, listed)
+        for _ in range(8):
+            try:
+                reply = await models.ask(Marks, JUDGE, listed)
+                break
+            except ModelsUnavailable:
+                await asyncio.sleep(60)  # the free limit counts per minute
+                models.resting.clear()
+        else:
+            raise ModelsUnavailable
         for mark in reply.marks:
             if mark.number in block:
                 marks[mark.number] = mark.right
@@ -188,4 +200,6 @@ async def judge(models: Models, asked: list, given: list[tuple[str, list[str]]])
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    for name in ("questions-new.json", "questions.json"):
+        print(name)
+        asyncio.run(main(name))

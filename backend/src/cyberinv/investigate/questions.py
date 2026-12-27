@@ -6,6 +6,7 @@ honest "I cannot tell" is a good answer.
 """
 
 import asyncio
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -18,20 +19,39 @@ from cyberinv.investigate.tools import brief
 MAX_QUESTIONS = 12  # per case, so one reader cannot use up the free quota
 CALLS_EACH = 6
 MAX_WORDS = 400
+# "as seen in S1" means nothing to a reader, who sees the proof under the sentence.
+ID = re.compile(r"[SEAP]\d+")
+POINTS = re.compile(
+    r",?\s*(?:\((?:see )?[SEAP]\d+(?:(?:,| and) ?[SEAP]\d+)*\)|\[[SEAP]\d+\]"
+    r"|\b(?:as (?:seen|shown|described|noted) in|according to|see) "
+    r"[SEAP]\d+(?:(?:,| and) ?[SEAP]\d+)*)"
+)
 
 GUIDE = f"""{RULES}
 
 The report is finished. Now answer one question from the person whose system this is.
 - Answer in the language of the question, in plain words, with 1 to 5 short sentences.
-- Say the answer first, starting with yes or no when that is the question.
+- Say the answer first. Start with yes or no only when that is what was asked.
   Then the reason, then what to do, if that helps.
-- A sentence about this case needs the ids of clues or programs. Advice needs an A id, when the
-  report already says it, or an S id. When asked what to do, start with the first
-  action of the report. Ids belong in the proof, never in a sentence.
-- If the log cannot show the answer, set cannot_tell and use the sentences to say what it does show.
-- If a fact is missing here, fill look_up with general words, never with names from the log.
-- Do not help to attack or hack back. Say that the police or CISA can help instead.
-- A question that has nothing to do with this case or with security: set off_topic."""
+- Three kinds of sentences, never mixed in one:
+  About this case: needs the ids of clues or programs.
+  Advice that the report already gives: needs its A id.
+  General knowledge, such as what an attack is, how it works, what a group does, or how to repair
+  or prevent something: needs the S id of a text that says it, and no clue id. Say it in general,
+  not as if it happened here.
+- Many questions are general, or describe something this log does not cover. Answer them from the
+  S texts all the same. Say what it probably is, and only then that this log does not show it.
+- When asked what to do, start with the first action of the report (A1).
+- Ids belong in the proof, never in a sentence.
+- Set cannot_tell only when the question is about this case and the log cannot show the answer. Use
+  the sentences to say what it does show. A general question, or one about signs that this log does
+  not cover, gets an answer from the S texts.
+- If the S texts do not explain what the question is about, fill look_up with its technical name,
+  such as "resource hijacking cryptomining" for a server that is suddenly slow, or a CVE number.
+  Use general words, never names from the log. You then get other texts and answer again.
+- Do not help to attack or hack back: set off_topic.
+- Attacks, weaknesses, harmful programs, groups, security tools and protection are always on topic,
+  also when they have nothing to do with this case. For anything else, set off_topic."""
 
 
 class Sentence(BaseModel):
@@ -74,12 +94,12 @@ class Questions:
             who.models.budget = who.models.calls + CALLS_EACH
             who.models.patience = 3.0  # someone is waiting for this answer
         asked = brief(board.case.redactor.text(question), MAX_WORDS)
-        found = (await asyncio.to_thread(who.tools.search_knowledge, asked)).found
+        found = (await asyncio.to_thread(who.tools.for_question, asked)).found
         try:
             reply = await self._reply(asked, found)
             if reply.look_up.strip() and reply.result != "off_topic":
                 words = brief(reply.look_up, 80)
-                more = [(await asyncio.to_thread(who.tools.search_knowledge, words)).found]
+                more = [(await asyncio.to_thread(who.tools.for_question, words)).found]
                 if who.tools.web:
                     who.tools.web.left = max(who.tools.web.left, 1)
                     more.append((await who.tools.search_web(words)).found)
@@ -90,9 +110,9 @@ class Questions:
             return [Answered(question=asked, result="off_topic", sentences=[])]
 
         claims = [self._claim(sentence) for sentence in reply.sentences[:6]]
-        kept, problems = await who.examine(claims)
+        kept, problems = await who.examine(claims, asked)
         place = {claim: n for n, claim in enumerate(claims)}
-        for old, new in (await who.correct(problems)).items():
+        for old, new in (await who.correct(problems, asked)).items():
             kept.append(new)
             place.setdefault(new, place[old])
         kept.sort(key=place.__getitem__)
@@ -106,9 +126,12 @@ class Questions:
         return [*messages, Answered(question=asked, result=result, sentences=kept)]
 
     def _claim(self, sentence: Sentence) -> Claim:
-        proof = tuple(dict.fromkeys(sentence.proof))
+        # Models sometimes write the id into the sentence and forget it in the list.
+        written = [key for part in POINTS.findall(sentence.text) for key in ID.findall(part)]
+        proof = tuple(dict.fromkeys([*sentence.proof, *written]))
         advice = any(p.startswith("A") for p in proof) or all(p.startswith("S") for p in proof)
-        return Claim(section="do" if advice else "happened", text=sentence.text, proof=proof)
+        text = POINTS.sub("", sentence.text)
+        return Claim(section="do" if advice else "happened", text=text, proof=proof)
 
     def _plain(self, claim: Claim) -> Claim:
         """The reader sees the proof behind an action, not our number for it."""
@@ -121,12 +144,14 @@ class Questions:
         if who.models is None:
             raise ModelsUnavailable
         repairs = self._repairs or "none"
-        sources = "\n".join(who.board.show(key) for key in list(who.board.sources)[-60:])
+        # Pages of the report. Those found for this question are listed in full below.
+        known = [key for key in who.board.sources if f"[{key}]" not in found][-40:]
+        sources = "\n".join(who.board.show(key) for key in known)
         return await who.models.ask_patiently(
             Reply,
             GUIDE,
             f"{who.evidence()}\n\nThe report:\n{self._report}"
-            f"\n\nHow to repair it:\n{repairs}\n\nSources:\n{brief(sources, 7000)}"
+            f"\n\nHow to repair it:\n{repairs}\n\nSources:\n{brief(sources, 3500)}"
             f"\n\nFound for this question:\n{found}\n\n"
             f"Earlier questions:\n{chr(10).join(self._before[-3:]) or 'none'}\n\n"
             f"The question: {question}\n"

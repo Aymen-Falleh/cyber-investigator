@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 from pydantic import SecretStr
-from test_agent import ATTACK, library
+from test_agent import ATTACK, SmallGraph, library
 
 from cyberinv.intake.events import Event, read_events
 from cyberinv.investigate.agent import Investigator
@@ -12,6 +12,8 @@ from cyberinv.investigate.case import CaseBuilder
 from cyberinv.investigate.models import Models, Provider
 from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import Claim
+from cyberinv.investigate.tools import Library, Tools
+from cyberinv.knowledge.attack import Edge, Knowledge, Node
 
 
 def asked(replies, seen):
@@ -106,3 +108,29 @@ async def test_a_failed_answer_is_corrected_once_or_called_unknown():
     [answer] = await asked([first, {"corrections": []}], []).ask("Did they get my passwords?")
     assert [s.text for s in answer.sentences] == ["They attacked the site."]
     assert answer.result == "cannot_tell"
+
+
+async def test_an_id_inside_a_sentence_becomes_its_proof():
+    [answer] = await asked([reply(("They attacked the site, as seen in E1.", []))], []).ask("What?")
+    assert [(s.text, s.proof) for s in answer.sentences] == [("They attacked the site.", ("E1",))]
+
+
+def test_a_question_finds_what_it_names_and_how_to_repair_it():
+    knowledge = Knowledge(
+        {
+            "CWE-89": Node(
+                "CWE-89", "Weakness", "SQL", "Commands get in.", ("SQL Injection",), "u"
+            ),
+            "CWE-564": Node(
+                "CWE-564", "Weakness", "Hibernate SQL", "Same.", (), "https://a.test/h"
+            ),
+            "T1584.004": Node("T1584.004", "Technique", "Server", "Rented servers."),
+        },
+        [Edge("CWE-564", "PART_OF", "CWE-89")],
+    )
+    case = CaseBuilder().build(read_events(ATTACK))
+    tools = Tools(Board(case), Library.open(knowledge, SmallGraph()))
+    found = tools.for_question("How do I fix SQL injection?").found
+    assert "Commands get in." in found and "with parameters" in found
+    assert "with parameters" in tools.for_question("What is CWE-564?").found  # from its parent
+    assert "Rented" not in tools.for_question("Why is my server slow?").found

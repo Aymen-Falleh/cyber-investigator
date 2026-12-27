@@ -4,10 +4,10 @@ import json
 
 import httpx
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from cyberinv.intake.events import read_events
-from cyberinv.investigate.agent import Investigator
+from cyberinv.investigate.agent import Investigator, Readings
 from cyberinv.investigate.board import Board
 from cyberinv.investigate.case import CaseBuilder
 from cyberinv.investigate.models import Models, Provider
@@ -37,6 +37,12 @@ class SmallGraph:
         return [{"technique": t, "name": t, "direct": direct, "through": []} for t in techniques]
 
     def search(self, text, limit=8):
+        return []
+
+    def near(self, text, limit=6):
+        return []
+
+    def said(self, item, text, limit=5):
         return []
 
     def best_defences(self, techniques, limit=8):
@@ -290,3 +296,8 @@ async def test_a_file_that_cannot_be_read_is_never_called_clean():
     story = await investigate(["PID USER COMMAND", "1 root python shop.py", "7 root sh"])
     assert story["finished"][0].answer == "not-enough"
     assert "cannot read" in story["finished"][0].summary
+
+
+def test_an_empty_reading_is_an_error_not_a_verdict():
+    with pytest.raises(ValidationError):
+        Readings.model_validate({"readings": []})
