@@ -1,0 +1,72 @@
+{
+ "lines": {
+  "Four computers. 33 minutes. 196,081 things happened.": {
+   "file": "925178176ecc.mp3",
+   "seconds": 6.7
+  },
+  "Almost all of it is ordinary. 1,845 lines are not.": {
+   "file": "24d4b97b0efa.mp3",
+   "seconds": 5.97
+  },
+  "One program opens another, and each does a little more. Follow the light.": {
+   "file": "7492108b7bcc.mp3",
+   "seconds": 4.84
+  },
+  "The trail continues on computer 2.": {
+   "file": "75ae54f8ea95.mp3",
+   "seconds": 2.99
+  },
+  "Four known groups work a little like this.": {
+   "file": "c4c27f0d4a81.mp3",
+   "seconds": 2.41
+  },
+  "Were similar attacks reported? thedfirreport.com describes something similar.": {
+   "file": "3de6a2292b47.mp3",
+   "seconds": 5.61
+  },
+  "Ke3chang is known for 19 of these 53 methods. That proves little.": {
+   "file": "a9e4a30499ab.mp3",
+   "seconds": 5.57
+  },
+  "OilRig is known for 21 of these 53 methods. That proves little.": {
+   "file": "d1abb9cd289e.mp3",
+   "seconds": 5.46
+  },
+  "None of them stands out, so I will not name anyone.": {
+   "file": "dfbf4e5669f6.mp3",
+   "seconds": 3.26
+  },
+  "The intruder started execution on HOST-4 using a file with a reversed name.": {
+   "file": "36eb4bdb5b4e.mp3",
+   "seconds": 5.93
+  },
+  "They bypassed User Account Control on HOST-4 using DelegateExecute.": {
+   "file": "a751cd2cdfe9.mp3",
+   "seconds": 5.48
+  },
+  "They dropped credential dumping tools into the downloads folder on HOST-4.": {
+   "file": "2dc4be2b02cb.mp3",
+   "seconds": 5.23
+  },
+  "A startup folder file write alert occurred for a shortcut via PowerShell on HOST-4.": {
+   "file": "7e608b5bcc03.mp3",
+   "seconds": 6.51
+  },
+  "PowerShell on HOST-4 reached into the LSASS process memory.": {
+   "file": "e131b79efd5f.mp3",
+   "seconds": 4.82
+  },
+  "They accessed LSASS and other processes on HOST-2 through Windows Remote Management.": {
+   "file": "e1cad22845d5.mp3",
+   "seconds": 6.49
+  },
+  "They used PsExec to execute commands remotely from HOST-4 to HOST-2.": {
+   "file": "a178f9ed13e5.mp3",
+   "seconds": 6.46
+  },
+  "From 196,081 lines to one story. Now, here is what to do.": {
+   "file": "7851db59a71f.mp3",
+   "seconds": 6.83
+  }
+ }
+}

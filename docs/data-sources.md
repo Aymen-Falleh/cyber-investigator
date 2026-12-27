@@ -16,6 +16,7 @@
 | [evtx](https://github.com/omerbenamram/pyevtx-rs) | Reads Windows event files. One of its sample files is in our tests | MIT or Apache 2.0 |
 | [The lab](../lab/README.md) | The web shop sample case and the log in the tests | Our own, MIT |
 | [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) | Small model that finds sentences by meaning | Apache 2.0 |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | The voice that reads the two solved cases. Only the finished recordings are included (`frontend/public/voice/`) | Apache 2.0 |
 | Spectral, Schibsted Grotesk, Spline Sans Mono | Fonts | SIL Open Font License 1.1 |
 
 The APT29 recording is a staged attack in a lab, not a real breach. The app says so on its first screen.

@@ -8,7 +8,7 @@ Measured results, including weak ones. More are added as parts are finished.
 
 | Rules only, `evals/recording.py` | Day 1 | Day 2 (unseen) |
 |---|---|---|
-| Events, computers' work and attack together | 196,081 | 587,286 |
+| Events | 196,081 | 587,286 |
 | Events flagged | 1,845 (0.9%) | 3,266 (0.6%) |
 | Planned techniques found | **12 of 29** | **6 of 16** |
 | Planned steps whose technique was found | 26 of 58 | 8 of 21 |
