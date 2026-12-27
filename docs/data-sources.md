@@ -1,0 +1,12 @@
+# Data sources and licences
+
+| Source | Used for | Licence and notice |
+|---|---|---|
+| [Security-Datasets](https://github.com/OTRF/Security-Datasets) (OTRF) | APT29 day 1 recording. `frontend/public/cases/` holds a reduced version: event positions, and details of the events in the story, with names replaced | MIT |
+| [SigmaHQ rules](https://github.com/SigmaHQ/sigma) | Detection. Rule titles, descriptions and links appear in case files | [Detection Rule License 1.1](https://github.com/SigmaHQ/Detection-Rule-License). Each rule's author is kept in the case file and shown with the alert |
+| [MITRE ATT&CK](https://attack.mitre.org) | Techniques, groups, tools and defences | [Terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/). © The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. |
+| [Adversary Emulation Library](https://github.com/center-for-threat-informed-defense/adversary_emulation_library) | Answers for the detection score | Apache 2.0 |
+| [CISA advisories](https://www.cisa.gov/news-events/cybersecurity-advisories) | Reports used as sources in the graph | US government work |
+| Spectral, Schibsted Grotesk, Spline Sans Mono | Fonts | SIL Open Font License 1.1 |
+
+The APT29 recording is a staged attack in a lab, not a real breach. The app says so on its first screen.
