@@ -1,6 +1,6 @@
 LAB = docker compose -f lab/compose.yaml
 
-.PHONY: up down lab check check-backend check-frontend
+.PHONY: up down lab smoke check check-backend check-frontend
 
 up:            ## Build and start everything
 	docker compose up -d --build --wait
@@ -14,6 +14,9 @@ lab:           ## Attack our own weak shop on a closed network and save lab.log
 	$(LAB) run --rm intruder
 	$(LAB) logs --timestamps --no-color shop proxy > lab.log
 	$(LAB) down
+
+smoke:         ## Install from nothing, without keys, and solve one case
+	bash demo/smoke.sh
 
 check:         ## All checks, both sides at once
 	@$(MAKE) -j2 check-backend check-frontend

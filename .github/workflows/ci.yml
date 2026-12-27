@@ -27,6 +27,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: frontend
       - run: make check-frontend
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make smoke
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5

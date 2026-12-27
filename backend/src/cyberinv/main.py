@@ -75,8 +75,9 @@ async def health(request: Request) -> Health:
     settings, desk = get_settings(), request.app.state.desk
     graph = await desk.answers()
     keys = {"gemini": settings.gemini_api_key, "groq": settings.groq_api_key}
+    waiting = "starting" if graph and not desk.broken else "degraded"
     return Health(
-        status="ok" if graph and desk.ready else "starting" if graph else "degraded",
+        status="ok" if graph and desk.ready else waiting,
         graph=graph,
         models=[name for name, key in keys.items() if key.get_secret_value()],
         web_search=bool(settings.searxng_url),

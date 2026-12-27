@@ -118,6 +118,7 @@ class Desk:
         self.settings = settings
         self.runs: OrderedDict[str, Run] = OrderedDict()
         self.ready = False  # the graph is loaded and can answer
+        self.broken = False  # preparing failed, and waiting will not help
         self._driver: Driver = connect(settings)
         self._client = httpx.AsyncClient(timeout=30)  # then the next model is asked
         self._library: Library | None = None
@@ -133,7 +134,7 @@ class Desk:
         for old in self.inbox.parent.glob(f"{INBOX}*"):
             if old.stat().st_mtime < time.time() - DAY:
                 shutil.rmtree(old, ignore_errors=True)
-        self._start(self._prepare())
+        self._start(self._get_ready())
 
     async def close(self) -> None:
         for task in self._tasks:
@@ -171,6 +172,14 @@ class Desk:
             log.warning("No embedding model in %s: searching by words only", self.settings.embedder)
             return None
         return Embedder(self.settings.embedder, PROMPT)
+
+    async def _get_ready(self) -> None:
+        try:
+            await self._prepare()
+        except Exception:
+            # Without this, every case would wait forever and nobody would know why.
+            log.exception("The knowledge graph could not be prepared")
+            self.broken = True
 
     async def _prepare(self) -> None:
         """Load the packaged knowledge once. Later starts find it already there."""
@@ -241,6 +250,8 @@ class Desk:
         run.points = case.points
         run.say(scene(run.title, case, board))
         while not self.ready:  # first start: the graph is still being filled
+            if self.broken:
+                raise BadLog("The app did not start correctly. See: docker compose logs app")
             await asyncio.sleep(0.5)
         if self._library is None:
             raise RuntimeError("the library is missing")

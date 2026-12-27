@@ -157,3 +157,15 @@ def test_an_uploaded_log_never_stays_behind(monkeypatch, client):
     client.__exit__(None, None, None)  # the app stops while the case still waits
     assert not folder.exists()
     client.__enter__()
+
+
+def test_a_start_that_fails_is_reported_instead_of_waiting_forever(monkeypatch):
+    async def fail(self):
+        raise PermissionError("embedder")
+
+    monkeypatch.setattr(Desk, "_prepare", fail)
+    get_settings.cache_clear()
+    with TestClient(app) as client:
+        story = follow(client, send(client, LOG).json()["id"])
+        assert story[-1]["type"] == "failed" and "docker compose logs app" in story[-1]["reason"]
+    get_settings.cache_clear()
