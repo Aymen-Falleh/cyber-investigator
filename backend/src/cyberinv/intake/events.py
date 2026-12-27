@@ -9,7 +9,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 Kind = Literal["windows", "web", "auth", "json", "text"]
@@ -50,6 +50,19 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _SSH_USER = re.compile(r"(?:for (?:invalid user )?|user )(?P<user>\S+) from (?P<ip>[0-9a-fA-F.:]+)")
 
 
+def _without_year(text: str, pattern: str) -> datetime:
+    """Classic syslog has no year, so take the latest year that is not in the future."""
+    tomorrow = datetime.now() + timedelta(days=1)
+    for year in range(tomorrow.year, tomorrow.year - 9, -1):  # Feb 29 can be up to 8 years back
+        try:
+            parsed = datetime.strptime(f"{year} {text}", f"%Y {pattern}")
+        except ValueError:
+            continue
+        if parsed <= tomorrow:
+            return parsed
+    raise ValueError(text)
+
+
 def parse_time(value: Any) -> datetime | None:
     """Parse the time formats these logs use. Times without a zone are taken as UTC."""
     if isinstance(value, bool) or value in (None, ""):
@@ -68,8 +81,7 @@ def parse_time(value: Any) -> datetime | None:
         for pattern in ("%d/%b/%Y:%H:%M:%S %z", "%b %d %H:%M:%S"):
             try:
                 if pattern.startswith("%b"):
-                    # Classic syslog has no year. A leap year accepts Feb 29; the order still holds.
-                    parsed = datetime.strptime(f"2000 {text}", f"%Y {pattern}")
+                    parsed = _without_year(text, pattern)
                 else:
                     parsed = datetime.strptime(text, pattern)
                 break

@@ -48,6 +48,8 @@ class Board:
                 name=clean(process.name),
                 command=clean(process.command)[:300],
                 line=process.line,
+                file=self.case.origins.of(process.line)[0],
+                row=self.case.origins.of(process.line)[1],
                 parent=numbers.get(process.parent, ""),
                 host=self.case.hosts.index(host) if host in self.case.hosts else 0,
                 at=round(self.case.place(process.event.time), 5),

@@ -175,6 +175,8 @@ class Investigator:
                     title=clue.title,
                     weight=clue.weight,
                     lines=clue.lines,
+                    file=self.board.case.origins.of(clue.lines[0])[0],
+                    row=self.board.case.origins.of(clue.lines[0])[1],
                     count=clue.count,
                     sample=clue.sample,
                     techniques=list(clue.techniques),

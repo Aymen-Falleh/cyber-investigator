@@ -18,6 +18,7 @@ from cyberinv.detect.sigma import SigmaDetector, SigmaHit
 from cyberinv.detect.signin import SigninDetector
 from cyberinv.detect.web import Finding, WebDetector
 from cyberinv.intake.events import Event, Kind
+from cyberinv.intake.merge import Origins
 from cyberinv.intake.redact import Redactor
 
 Weight = Literal["strong", "medium", "weak"]
@@ -27,6 +28,9 @@ LEVELS: dict[str, Weight] = {"critical": "strong", "high": "strong", "medium": "
 MAX_LINES, MAX_SAMPLE = 20, 300
 PROGRESS_EVERY = 5000
 GAP = timedelta(hours=1)
+# Known from elsewhere, or of no use to a reader.
+_LABELS = {"EventID", "Channel", "Computer", "Hostname", "SourceName", "Provider_Name", "@timestamp",
+           "UtcTime", "RuleName", "SubjectLogonId", "Recovered"}  # fmt: skip
 
 
 @dataclass(slots=True)
@@ -62,6 +66,7 @@ class Case:
     redactor: Redactor = field(default_factory=Redactor)
     points: bytes = b""  # one light per event, see CaseBuilder._points
     flagged: int = 0
+    origins: Origins = field(default_factory=Origins)  # which file each line came from
 
     def place(self, moment: datetime | None) -> float:
         """Where a moment lies between the first and last event, 0 to 1."""
@@ -99,6 +104,9 @@ def sample_of(event: Event) -> str:
         return f"{fields.get('method', '')} {fields['path']}{query} {fields.get('status', '')}"
     if fields.get("Message"):  # Windows writes a whole form here, so it becomes one line
         return " ".join(str(fields["Message"]).split())
+    if event.kind == "windows" and not fields.get("Image"):
+        told = (f"{k}: {v}" for k, v in fields.items() if k not in _LABELS and v not in ("", "-"))
+        return f"Event {fields.get('EventID')}. {', '.join(told)}"
     return str(fields.get("Image") or event.raw)
 
 
@@ -108,6 +116,7 @@ class CaseBuilder:
     def __init__(self, sigma: SigmaDetector | None = None) -> None:
         self._sigma = sigma
         self._case = Case()
+        self.origins = self._case.origins
         self._tree = ProcessTree()
         self._web, self._signin = WebDetector(), SigninDetector()
         self._hosts: dict[str, int] = {}
@@ -149,8 +158,7 @@ class CaseBuilder:
                 previous = event.time
             if event.kind == "windows":
                 self._tree.add(event)
-            else:
-                self._watch_simple(event)
+            self._watch_simple(event)
             yield event
 
     def _light(self, event: Event) -> None:

@@ -4,6 +4,7 @@ import re
 import tempfile
 from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import asynccontextmanager
+from itertools import chain, islice
 from pathlib import Path
 from typing import Annotated
 
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 from cyberinv.config import get_settings
 from cyberinv.desk import Desk, Run
 from cyberinv.intake.events import sniff
-from cyberinv.intake.files import MAX_UPLOAD, BadLog, lines_of
+from cyberinv.intake.files import MAX_UPLOAD, BadLog, open_logs
 
 CHUNK = 1024 * 1024
 
@@ -90,8 +91,8 @@ async def open_case(request: Request, file: UploadFile) -> Opened:
                 raise HTTPException(413, "The file is larger than 200 MB. Compress it with gzip.")
             copy.write(chunk)
     try:
-        with lines_of(path) as lines:
-            summary = sniff(lines)
+        with open_logs(path) as logs:
+            summary = sniff(chain.from_iterable(islice(log.lines, 40) for log in logs))
     except (BadLog, ValueError) as error:
         path.unlink(missing_ok=True)
         raise HTTPException(422, str(error)) from error

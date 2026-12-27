@@ -21,8 +21,8 @@ from neo4j.exceptions import DriverError, Neo4jError
 
 from cyberinv.config import Settings
 from cyberinv.detect.sigma import SigmaDetector, own_rules
-from cyberinv.intake.events import read_events
-from cyberinv.intake.files import BadLog, lines_of
+from cyberinv.intake.files import BadLog, open_logs
+from cyberinv.intake.merge import read_logs
 from cyberinv.investigate.agent import Investigator
 from cyberinv.investigate.board import Board
 from cyberinv.investigate.case import Case, CaseBuilder
@@ -76,6 +76,7 @@ def scene(title: str, case: Case, board: Board) -> Scene:
         start=case.start.isoformat() if case.start else None,
         end=case.end.isoformat() if case.end else None,
         hosts=case.hosts,
+        files=case.origins.names,
         programs=list(board.exhibits.values()),
     )
 
@@ -166,8 +167,8 @@ class Desk:
             self._sigma = SigmaDetector([*documents, *own_rules()])
         builder = CaseBuilder(self._sigma)
         builder.on_progress = tell
-        with lines_of(path) as lines:
-            return builder.build(read_events(lines))
+        with open_logs(path) as logs:
+            return builder.build(read_logs(logs, builder.origins))
 
     async def follow(self, run: Run, case: Case) -> None:
         if not case.events:

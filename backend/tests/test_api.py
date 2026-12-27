@@ -84,8 +84,12 @@ def test_packed_and_powershell_files_are_read(client, content):
     [
         (b"", "empty"),
         (b"\x89PNG\x00\x00\x00\x00rest", "does not look like a log"),
-        (b"ElfFile\x00rest", "evtx"),
-        (zipped(a="1", b="2"), "exactly one"),
+        (b"ElfFile\x00rest", "damaged"),
+        (zipped(**{f"f{n}": LOG for n in range(31)}), "31 files"),
+        (
+            zipped(**{"__MACOSX/a": LOG, "photo.png": b"\x89PNG\x00\x00"}),
+            "does not look like a log",
+        ),
         (gzip.compress(LOG)[:20], "damaged"),
     ],
 )

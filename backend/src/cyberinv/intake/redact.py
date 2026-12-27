@@ -83,17 +83,25 @@ class Redactor:
 
     def learn(self, event: Event) -> None:
         """Register the names in an event so they are also caught inside free text."""
-        domain, _, user = event.user.rpartition("\\")
-        if user.lower() not in _PUBLIC_NAMES and not user.endswith("$"):
-            self._alias("USER", user)
-        if domain.lower() not in _PUBLIC_DOMAINS:
-            self._alias("DOMAIN", domain)
         if event.host.lower() not in _PUBLIC_NAMES:
             alias = self._alias("HOST", event.host)
             # "PC1" and "PC1.corp.example" are the same computer, so they share an alias.
             short = event.host.split(".", 1)[0].lower()
             if not short.isdigit():
                 self._aliases.setdefault(("HOST", short), alias)
+        domain, _, user = event.user.rpartition("\\")
+        self._person(user, domain)
+        if event.kind == "windows":
+            for role in ("Subject", "Target"):
+                name = str(event.fields.get(f"{role}UserName") or "")
+                self._person(name, str(event.fields.get(f"{role}DomainName") or ""))
+
+    def _person(self, user: str, domain: str) -> None:
+        if user.lower() not in _PUBLIC_NAMES and not user.endswith("$"):
+            self._alias("USER", user)
+        # A local account carries the name of its computer instead of a domain.
+        if domain.lower() not in _PUBLIC_DOMAINS and ("HOST", domain.lower()) not in self._aliases:
+            self._alias("DOMAIN", domain)
 
     def _ip(self, match: re.Match[str]) -> str:
         try:

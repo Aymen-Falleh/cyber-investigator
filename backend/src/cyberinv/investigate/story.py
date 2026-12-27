@@ -26,6 +26,8 @@ class Program(BaseModel):
     name: str
     command: str
     line: int
+    file: str = ""  # filled when several logs were sent together
+    row: int = 0  # the line in that file
     parent: str
     host: int
     at: float  # place in time, 0 to 1
@@ -42,6 +44,7 @@ class Scene(BaseModel):
     start: str | None
     end: str | None
     hosts: list[str]
+    files: list[str] = []
     programs: list[Program]
 
 
@@ -77,6 +80,8 @@ class ClueFound(BaseModel):
     title: str
     weight: Literal["strong", "medium", "weak"]
     lines: list[int]
+    file: str = ""
+    row: int = 0
     count: int
     sample: str
     techniques: list[str]
