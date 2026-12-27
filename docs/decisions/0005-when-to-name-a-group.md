@@ -21,4 +21,4 @@
 
 **Limits:** the top band is small (11 to 38 reports), so "about 7 in 10" is rough. The reports describe real groups; an unknown group, or someone copying another, will look different.
 
-**Reproduce:** `uv run python ../evals/naming_odds.py enterprise-attack.json` from `backend/`.
+**Reproduce:** `uv run python ../evals/naming_odds.py` from `backend/`.

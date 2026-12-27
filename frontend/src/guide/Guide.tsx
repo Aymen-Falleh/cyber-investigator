@@ -1,6 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CHECKED, fill, type Guide as Place, GUIDES, type Step, type When, WHENS, type Worry, WORRIES } from "./guides";
+import {
+  CHECKED,
+  fill,
+  GONE,
+  type Guide as Place,
+  GUIDES,
+  type Step,
+  type When,
+  WHENS,
+  type Worry,
+  WORRIES,
+} from "./guides";
 
 function Choice<T extends string>({
   legend,
@@ -71,6 +82,7 @@ export function Guide({ onClose, onChoose, offline }: { onClose: () => void; onC
   const [when, setWhen] = useState<When>("unsure");
   const [name, setName] = useState("");
   const sheet = useRef<HTMLElement>(null);
+  const found = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -93,22 +105,35 @@ export function Guide({ onClose, onChoose, offline }: { onClose: () => void; onC
           Back
         </button>
         {place && (
-          <button type="button" onClick={() => print()}>
-            Print
-          </button>
+          <>
+            <button type="button" onClick={() => found.current?.scrollIntoView()}>
+              Go to the steps
+            </button>
+            <button type="button" onClick={() => print()}>
+              Print
+            </button>
+          </>
         )}
       </nav>
       <header>
         <h1>Let’s get your log.</h1>
-        <p>A log is a file where a system writes down what happens. You run the commands yourself, and they only read or copy.</p>
+        <p>
+          A log is a file where a system writes down what happens. You run the commands yourself, and they only read or
+          copy.
+        </p>
       </header>
       <section>
-        <Choice legend="Where does it run?" options={GUIDES} value={place?.id ?? null} onChange={(id) => setPlace(GUIDES.find((g) => g.id === id)!)} />
+        <Choice
+          legend="Where does it run?"
+          options={GUIDES}
+          value={place?.id ?? null}
+          onChange={(id) => setPlace(GUIDES.find((g) => g.id === id)!)}
+        />
         <Choice legend="What made you worry?" options={WORRIES} value={worry} onChange={setWorry} />
         <Choice legend="When did it start?" options={WHENS} value={when} onChange={setWhen} />
       </section>
       {place && (
-        <div key={place.id} className="found">
+        <div key={place.id} className="found" ref={found}>
           <section>
             <h2>First, protect the evidence</h2>
             <ul className="plain-list">
@@ -120,6 +145,12 @@ export function Guide({ onClose, onChoose, offline }: { onClose: () => void; onC
                       {trouble.source.label}
                     </a>
                   )}
+                </li>
+              )}
+              {place.gone?.includes(when) && (
+                <li>
+                  The log of that time is probably deleted by now. Save what is left, then read the last part of this
+                  page.
                 </li>
               )}
               {place.protect.map((line) => (
@@ -154,6 +185,15 @@ export function Guide({ onClose, onChoose, offline }: { onClose: () => void; onC
               Check my logs
             </button>
             {offline && <p>This needs the app to run on your computer. See the README to start it.</p>}
+          </section>
+          <section>
+            <h2>If the log is already gone</h2>
+            <p>Then nobody can prove what happened, and neither can I. Act as if someone was inside:</p>
+            <ul className="plain-list">
+              {GONE.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
           </section>
           <section>
             <p>{place.better}</p>

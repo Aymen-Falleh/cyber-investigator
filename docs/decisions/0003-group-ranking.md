@@ -18,4 +18,4 @@
 
 **Limits:** several reports can describe the same incident, so real cases are probably harder. The right group is missing from the top five in almost half of the cases. The app must say "resembles" and never name a culprit.
 
-**Reproduce:** `uv run python ../evals/group_ranking.py enterprise-attack.json` from `backend/`. The other methods were a one-off experiment and are not in the code.
+**Reproduce:** `uv run python ../evals/group_ranking.py` from `backend/`. The other methods were a one-off experiment and are not in the code.

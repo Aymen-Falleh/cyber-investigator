@@ -284,7 +284,7 @@ main[data-reading="true"] .controls { display: none; }
 .command button:hover { color: var(--paper); }
 .file .main { background: var(--ink); border-color: var(--ink); color: var(--paper); padding: 0.85rem 1.5rem; }
 .file .main:hover:not(:disabled) { background: var(--stamp); border-color: var(--stamp); }
-.found { animation: lay 0.6s var(--out) both; }
+.found { animation: lay 0.6s var(--out) both; scroll-margin-top: 4.5rem; }
 
 @keyframes slide { from { transform: translateX(6%); clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 -100px); } }
 @keyframes heart { 0%, 45%, 100% { scale: 1; opacity: 0.55; } 12% { scale: 1.5; opacity: 1; } 22% { scale: 1; } 32% { scale: 1.35; opacity: 1; } }

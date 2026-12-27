@@ -1,6 +1,8 @@
 # Evaluation
 
-Measured results, including weak ones. More are added as parts are finished.
+Measured results, including weak ones.
+
+**To measure again:** `make eval` needs no key, download or database, and covers matching groups and suggesting steps. The other scripts in `evals/` say at the top which public files they need.
 
 ## Finding the attack in the log
 
@@ -47,7 +49,7 @@ A single alert is common on healthy computers, because installers and updates do
 
 ## Matching evidence to known groups
 
-On 203 held-out test reports, the right group is first 32.5% of the time and in the top five 53.7%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
+On 202 held-out test reports, the right group is first 32.7% of the time and in the top five 54.0%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
 
 ## Finding the right knowledge
 

@@ -316,11 +316,10 @@ class Investigator:
             self._alone(tell, alone) if alone else self._no_sign(tell)
             return {}
         dropped = 0
+        used = self.models.used if self.models else []
         try:
-            if state["without_model"]:
-                raise ModelsUnavailable
             question = self._report_prompt(state)
-            draft = await self._ask(Draft, question)
+            draft = await self._ask(Draft, question, patient=True)
             opening = self._claim(draft.summary)
             kept, problems = await self.examine([opening, *map(self._claim, draft.claims)])
             for old, new in (await self._correct(problems)).items():
@@ -347,6 +346,7 @@ class Investigator:
         except ModelsUnavailable:
             kept, answer = self._plain_report(state), "probably"
             summary = "The log shows signs of an attack. This report was written without a model."
+            used = []
             unknown = ["How the steps fit together. Read them in order below."]
         order = ("happened", "resembles", "next", "do")
         kept = [*self.first, *kept, self._resemblance(), *self._reported()]
@@ -354,7 +354,6 @@ class Investigator:
         for claim in sorted(kept, key=lambda c: (order.index(c.section), when[c.priority])):
             self.tell_sources(tell, list(claim.proof))
             tell(claim)
-        used = self.models.used if self.models else []
         tell(
             Finished(
                 answer=self._certain(answer),
@@ -417,9 +416,11 @@ class Investigator:
             reason = f"Some steps match, but {self.library.name(rival)} matches about as well."
         return verdict.model_copy(update={"verdict": "unclear", "reason": reason})
 
-    async def _ask(self, answer: type[Any], question: str) -> Any:
+    async def _ask(self, answer: type[Any], question: str, *, patient: bool = False) -> Any:
         if self.models is None:
             raise ModelsUnavailable
+        if patient:
+            return await self.models.ask_patiently(answer, RULES, question)
         return await self.models.ask(answer, RULES, question)
 
     def _meant(self, words: str) -> str | None:
@@ -518,7 +519,11 @@ class Investigator:
         Advice is not a fact about the log, so the second model does not judge it.
         """
         kept, problems = self._sort(claims)
-        facts = [claim for claim in kept if claim.section == "happened"]
+        facts = [
+            claim
+            for claim in kept
+            if claim.section == "happened" or any(p in self.board.actions for p in claim.proof)
+        ]
         if self.models is None or not facts:
             return kept, problems
         listed = "\n\n".join(
@@ -658,9 +663,10 @@ class Investigator:
                 text = f"Look for signs of this in your other logs: {name}."
                 claims.append(Claim(section="next", text=text, proof=(source.id,)))
             else:
-                claims.append(
-                    Claim(section="do", text=f"{name}.", proof=(source.id,), priority="later")
-                )
+                # "for Brute Force: Use multi-factor authentication. Where possible, ..."
+                how = re.search(r"for [^:|]+: ([^.|…]{20,}\.)", source.quote)
+                text = f"{name}: {how[1]}" if how else f"Consider this defence: {name}."
+                claims.append(Claim(section="do", text=text, proof=(source.id,), priority="later"))
         return [claim for claim in claims if self.board.problem(claim) is None]
 
     def _plain_report(self, state: State) -> list[Claim]:
@@ -669,8 +675,8 @@ class Investigator:
         claims = [
             Claim(section="happened", text=f"{c.title}.", proof=(c.id,)) for c in serious[:10]
         ]
-        for section, tool in (("do", "defences"), ("do", "repair"), ("next", "next_steps")):
-            claims += self._from_graph(state, section, tool, limit=6)
+        for section, tool in (("do", "defences"), ("next", "next_steps")):
+            claims += self._from_graph(state, section, tool, limit=4)
         return [claim for claim in claims if self.board.problem(claim) is None]
 
     # Prompts

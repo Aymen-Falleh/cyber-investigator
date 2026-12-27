@@ -1,0 +1,58 @@
+# QA report
+
+Everything that went wrong while testing the app like a user would, and what was done about it.
+Fixed unless the last section says otherwise.
+
+## Who tested what
+
+| Round | How |
+|---|---|
+| First install | A clean copy, only the README, no keys. Now runs on every change: `make smoke` |
+| Log guides | The Docker and Nginx guides followed word for word on real local services |
+| Site owner without logs | "I have no log yet", Vercel, "Earlier", in the browser |
+| Doubting analyst | Live case, opens proofs, asks awkward questions, in two languages |
+| Developer without keys | Full case with rules and graph only |
+| One provider down | Full case with Groq alone |
+| Trying to break it | Zip bomb, nested and damaged archives, wrong files, endless lines, hidden instructions in the log and in web pages, refresh during a case, database and search stopped |
+| Repairs | The lab shop attacked again with the repairs on: every attack failed |
+| Accessibility | axe-core on ten states, keyboard, reduced motion, phone and laptop sizes |
+| Two outside reviews | One of the page (17 faults), one of the engine (20 faults), by readers who had not written the code |
+
+## The serious ones
+
+| Found | Cause | Now |
+|---|---|---|
+| With a key set, every case failed in Docker | The app could not write to its own folder | The folder is writable, and a failed write no longer stops a case |
+| A fresh install never became ready, without a message | A copied folder could not be opened, and the error was lost | Fixed, errors are shown, and tested on every change |
+| An unreadable or damaged file was called clean | "No clues" was read as "no sign of an attack" | The answer is "This log cannot tell" |
+| A healthy server was accused after one new account | One line counted as a strong sign | New accounts are shown but prove nothing alone |
+| An office behind one address was accused of password guessing | A sign-in long after the guessing still counted | Guessing fades after an hour, and proxies are recognised |
+| Attacks were missed: WordPress sign-ins, Log4Shell in headers, odd user names, Windows password spraying | Rules looked in the wrong place | Each has a rule and a test |
+| Passwords and names could reach a model | Some spellings, such as `--password x` and `%40`, were not recognised | Recognised, and tested |
+| Text in a log could become advice ("run this command") | Advice was not checked | Advice needs a published source or an action of the report |
+| A sentence that the second model skipped was kept | Missing answers counted as "yes" | They count as "no" |
+| The report could leave out "what may come next" | The model forgot it | Filled from the graph |
+| "What should I do first?" was sometimes not answered | An answer could not cite the report's own actions | It can |
+| Another website could have used the app | Only one browser header was checked | Host and origin are checked |
+| A library sent usage data | On by default | Off, and tested |
+
+## Smaller ones
+
+- A damaged archive caused an internal error and left the log on disk.
+- A log line of thousands of digits stopped the reader. Endless lines were slow.
+- A wrong database password was tried forever instead of reported.
+- A refused key was tried again for every question and used up the budget.
+- When both free limits were busy for a moment, the report was written without a model. It now waits up to a minute.
+- Search being offline was not mentioned in the report.
+- The "Case file" button was cut off on phones.
+- The guide had no answer when the log was already deleted.
+- 129 of 2,372 links to sources were dead. They now lead to the new address or an archived copy.
+
+Every engine fault has a test, most of them in `backend/tests/test_review.py`.
+
+## Known limits
+
+- The guides for Vercel, Windows and Kubernetes were compared with the official pages, not tried on an account. The Linux and Apache commands were not tried on every system.
+- The free limits allow roughly ten live cases a day. After that the report comes from rules and the graph.
+- An intruder who triggers a single alert gets "This log cannot tell".
+- Rules find about four in ten of the planned techniques in a recorded intrusion. See [the evaluation](evaluation.md).

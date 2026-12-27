@@ -1,21 +1,20 @@
 """Hide one threat report, then see whether its techniques still lead to the right group.
 
-Run from the backend folder: uv run python ../evals/group_ranking.py PATH_TO_ATTACK_JSON
+Run from the backend folder: uv run python ../evals/group_ranking.py
 """
 
 import hashlib
-import sys
 from collections import defaultdict
-from pathlib import Path
 
-from cyberinv.knowledge.attack import read_attack
+from cyberinv.desk import PACKAGED
+from cyberinv.knowledge import snapshot
 from cyberinv.knowledge.ranking import GroupRanker
 
 MIN_REPORT, MIN_REMAINING = 6, 5
 
 
 def main() -> None:
-    knowledge = read_attack(Path(sys.argv[1]))
+    knowledge = snapshot.read(PACKAGED / "knowledge.json.gz")
     ranker = GroupRanker(knowledge)
     reports: dict[tuple[str, str], set[str]] = defaultdict(set)
     sources: dict[str, dict[str, set[str]]] = defaultdict(dict)

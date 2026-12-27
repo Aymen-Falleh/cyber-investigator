@@ -18,4 +18,4 @@ Methods were compared on the tuning reports only, with one split: similar groups
 
 **Limits:** about 70% of the reachable hidden steps are still missed, and the gain over common techniques is modest. The app says "worth checking", never "this will happen next". ATT&CK does not record the order of steps, so this suggests related steps, not strictly later ones.
 
-**Reproduce:** `uv run python ../evals/next_steps.py enterprise-attack.json` from `backend/`.
+**Reproduce:** `uv run python ../evals/next_steps.py` from `backend/`.
