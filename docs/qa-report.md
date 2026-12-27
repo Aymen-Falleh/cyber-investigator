@@ -52,7 +52,7 @@ Every engine fault has a test, most of them in `backend/tests/test_review.py`.
 
 ## Known limits
 
-- The guides for Vercel, Windows and Kubernetes were compared with the official pages, not tried on an account. The Linux and Apache commands were not tried on every system.
-- The free limits allow roughly ten live cases a day. After that the report comes from rules and the graph.
+- The guides for Docker and Linux were tried on real systems. The others were compared with the official pages only. Of the web server guide, only the Nginx part was tried.
+- A live case needs up to 16 model calls. Gemini's free limit of 500 a day is enough for about 30 cases, Groq's for about ten. After that the report comes from rules and the graph.
 - An intruder who triggers a single alert gets "This log cannot tell".
 - Rules find about four in ten of the planned techniques in a recorded intrusion. See [the evaluation](evaluation.md).
