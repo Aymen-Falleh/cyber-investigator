@@ -10,32 +10,40 @@ from collections import Counter
 
 from cyberinv.intake.events import Event
 
+# A name also starts after a written-out tab or line break, as in "\\tann" inside raw JSON.
+_START = r"(?:\b|(?<=\\[rnt]))"
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
-_IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])")
-_SID = re.compile(r"\bS-1-5-21(?:-\d+){3,4}\b")  # a Windows account number
+_IPV6 = re.compile(
+    r"(?:(?<![\w:])|(?<=\\[rnt]))(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])"
+)
+_SID = re.compile(r"S-1-5-21(?:-\d+){3,4}\b")  # a Windows account number
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _HOME = re.compile(r"(?i)((?:[A-Z]:\\+Users\\+|/home/|/Users/))([^\\/\s\"']+)")
+
+
+def _secret(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern.replace(r"\b", _START, 1))
+
+
 _SECRETS = (
-    re.compile(
+    _secret(
         r"(?i)(\b(?:authorization|proxy-authorization)\b[\"']?\s*[:=]\s*[\"']?(?:\w+\s+)?)([^\s\"',;]+)"
     ),
-    re.compile(
+    _secret(
         r"(?i)(\b[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|session(?:id)?|cookie)\b"
         r"[\"']?\s*[:=]\s*[\"']?)([^\s\"'&,;]+)"
     ),
     # Passwords given as program options: psexec -p, net use /user, rar -hp, mysql -p, curl -u
-    re.compile(
-        r"(?i)(\b(?:psexec(?:64)?|sshpass|plink|pscp|winexe)\b.*?\s-p[w]?\s*)(\"[^\"]+\"|\S+)"
-    ),
-    re.compile(r"(?i)(\b(?:rar|7z|7za|mysql|mysqldump)(?:\.exe)?\b.*?\s-h?p)(\"[^\"]+\"|[^\s\"]+)"),
-    re.compile(r"(?i)(\bnet1?(?:\.exe)?\"?\s+user\s+\S+\s+)(?!/)(\S+)"),
-    re.compile(r"(?i)(\bcurl\b.*?\s(?:-u|--user)\s*\S+?:)(\S+)"),
-    re.compile(
+    _secret(r"(?i)(\b(?:psexec(?:64)?|sshpass|plink|pscp|winexe)\b.*?\s-p[w]?\s*)(\"[^\"]+\"|\S+)"),
+    _secret(r"(?i)(\b(?:rar|7z|7za|mysql|mysqldump)(?:\.exe)?\b.*?\s-h?p)(\"[^\"]+\"|[^\s\"]+)"),
+    _secret(r"(?i)(\bnet1?(?:\.exe)?\"?\s+user\s+\S+\s+)(?!/)(\S+)"),
+    _secret(r"(?i)(\bcurl\b.*?\s(?:-u|--user)\s*\S+?:)(\S+)"),
+    _secret(
         r"(?i)(-AsPlainText\s+(?:-Force\s+)?|ConvertTo-SecureString\s+(?:-String\s+)?)(\"[^\"]+\"|'[^']+')"
     ),
-    re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)([^\s/@]+)(?=@)"),
-    re.compile(r"()(\beyJ[\w-]{10,}\.[\w-]+\.[\w-]*)"),
-    re.compile(r"()(\bAKIA[0-9A-Z]{16}\b)"),
+    _secret(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)([^\s/@]+)(?=@)"),
+    _secret(r"()(\beyJ[\w-]{10,}\.[\w-]+\.[\w-]*)"),
+    _secret(r"()(\bAKIA[0-9A-Z]{16}\b)"),
 )
 # Listed by hand: Python's is_private also covers documentation and other reserved ranges.
 _INTERNAL = [
@@ -110,7 +118,9 @@ class Redactor:
         names = [(v, a) for (kind, v), a in self._aliases.items() if kind in _NAMES]
         for name, alias in sorted(names, key=lambda item: -len(item[0])):
             if len(name) >= 3:
-                value = re.sub(rf"(?i)(?<![\w-]){re.escape(name)}(?![\w-])", alias, value)
+                value = re.sub(
+                    rf"(?i)(?:(?<![\w-])|(?<=\\[rnt])){re.escape(name)}(?![\w-])", alias, value
+                )
         return value
 
     def restore(self, value: str) -> str:
