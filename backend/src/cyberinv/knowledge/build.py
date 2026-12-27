@@ -16,9 +16,9 @@ from cyberinv.knowledge.advisories import read_advisories
 from cyberinv.knowledge.attack import read_attack
 from cyberinv.knowledge.coun7er import read_coun7er
 from cyberinv.knowledge.d3fend import read_d3fend
-from cyberinv.knowledge.embed import Embedder, shrink
+from cyberinv.knowledge.embed import Embedder
 from cyberinv.knowledge.snapshot import read, save
-from cyberinv.knowledge.store import edge_rows, passages
+from cyberinv.knowledge.store import embed
 from cyberinv.knowledge.weaknesses import merge, read_capec, read_cwe, read_kev
 
 
@@ -55,9 +55,10 @@ def main() -> None:
     versions = [v for v in knowledge.version.split(", ") if v]
     knowledge.version = " ".join([*versions, hashlib.sha256(content).hexdigest()[:8]])
     save(knowledge, out / "knowledge.json.gz")
-    texts = [row["description"] for row in passages(edge_rows(read(out / "knowledge.json.gz")))]
-    np.save(out / "passages.npy", shrink(Embedder(model, threads=6).texts(texts)))
-    print(f"{len(texts)} sentences from reports")
+    # Read again first: saving drops links to nowhere, and the vectors must fit what is left.
+    vectors = embed(read(out / "knowledge.json.gz"), Embedder(model, threads=6))
+    np.savez_compressed(out / "vectors.npz", **vectors)
+    print(f"{len(vectors['passages'])} sentences from reports")
     print(f"{len(knowledge.nodes)} items, {len(knowledge.edges)} links, {knowledge.version}")
     print(f"{windows_rules(sources / 'sigma.zip', out / 'sigma-windows.zip')} rule files")
 

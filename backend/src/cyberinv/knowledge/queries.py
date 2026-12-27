@@ -108,6 +108,11 @@ RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description A
 """
 BY_WORDS = PASSAGE.format(index="FULLTEXT INDEX passage_text")
 BY_MEANING = PASSAGE.format(index="VECTOR INDEX passage_meaning")
+ITEMS_BY_MEANING = """
+MATCH (n:Entity)
+  SEARCH n IN (VECTOR INDEX entity_meaning FOR $wanted LIMIT $limit) SCORE AS score
+RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description AS description, score
+"""
 NEAR, RRF = 30, 60
 
 
@@ -167,7 +172,8 @@ class Graph:
         lists = [items, self._read(BY_WORDS, wanted=plain, limit=NEAR)]
         if self._embedder:
             vector = self._embedder.question(text).tolist()
-            lists.append(self._read(BY_MEANING, wanted=vector, limit=NEAR))
+            for query in (ITEMS_BY_MEANING, BY_MEANING):
+                lists.append(self._read(query, wanted=vector, limit=NEAR))
         rows = fuse(*lists)
         # Whoever asks for something by its name wants that first.
         rows.sort(

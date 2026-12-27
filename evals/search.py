@@ -21,9 +21,8 @@ from scipy import sparse
 from cyberinv.desk import PACKAGED
 from cyberinv.knowledge import snapshot
 from cyberinv.knowledge.advisories import read_advisories
-from cyberinv.knowledge.embed import Embedder
+from cyberinv.knowledge.embed import PROMPT, Embedder
 
-PROMPT = "Represent this sentence for searching relevant passages: "
 MODELS = {  # folder: (prompt for questions, average all tokens)
     "arctic-xs": (PROMPT, False), "bge-small": (PROMPT, False),
     "gte-small": ("", True), "arctic-s": (PROMPT, False),
@@ -120,7 +119,7 @@ def main() -> None:
             by_page[url].append(i)
     print(f"{len(steps)} techniques, {passages} passages")
 
-    questions = {"tuning": [], "test": [], "CISA": list(range(passages, len(texts)))}
+    questions = {"tuning": [], "test": [], "CISA tuning": [], "CISA test": []}
     for i in sorted(
         (i for i, a in enumerate(actor) if a[0] == "G"), key=lambda i: number(texts[i])
     ):
@@ -128,13 +127,34 @@ def main() -> None:
         if len(half) < SAMPLE:
             half.append(i)
 
+    for i in range(passages, len(texts)):
+        questions["CISA test" if number(actor[i]) % 2 else "CISA tuning"].append(i)
+
+    # A step on the graph: from a technique to the actors that use it, then to their techniques.
+    actors = {a: n for n, a in enumerate(sorted(set(actor[:passages])))}
+    spots = ([actors[a] for a in actor[:passages]], goal[:passages])
+    uses = sparse.csr_matrix((np.ones(passages), spots), (len(actors), len(steps)))
+    uses.data[:] = 1
+    onward = uses.multiply(1 / np.maximum(uses.sum(axis=1), 1)).tocsr()
+    back = uses.T.multiply(1 / np.maximum(uses.T.sum(axis=1), 1)).tocsr()
+
+    def wander(ranked: np.ndarray) -> np.ndarray:
+        """Personalized PageRank that starts from the ten best results."""
+        start = np.zeros(len(steps))
+        start[ranked[:10]] = 1 / (RRF + 1 + np.arange(10))
+        start /= start.sum()
+        now = start
+        for _ in range(10):
+            now = 0.5 * start + 0.5 * (onward.T @ (back.T @ now))
+        return order(now)
+
     def by_passage(scores: np.ndarray, i: int) -> np.ndarray:
         """Follow the link from the nearest passages to the technique each one describes."""
         scores = scores.copy()
         scores[who_did[:passages] == actor[i]] = -1
         same = [n for url in pages[i] for n in by_page[url]] + by_text[texts[i]]
         scores[[n for n in same if n < passages]] = -1
-        near = order(scores)[:NEAR]
+        near = np.argpartition(-scores, NEAR)[:NEAR]
         return order(np.bincount(goal[:passages][near], np.maximum(scores[near], 0), len(steps)))
 
     word_steps, word_passages = Keywords(rich), Keywords(texts[:passages])
@@ -163,32 +183,46 @@ def main() -> None:
             "at": {i: n for n, i in enumerate(asked)},
         }
 
+    for v in vectors.values():  # all at once, which is far quicker than one by one
+        for what in ("plain", "rich", "passages"):
+            v[what] = v["questions"] @ v[what].T
     for half, chosen in questions.items():
         for i in chosen:
             keys = order(word_steps.score(texts[i]))
             key_passages = by_passage(word_passages.score(texts[i]), i)
             found = {"keywords": keys, "keywords, passages": key_passages}
             for name, v in vectors.items():
-                q = v["questions"][v["at"][i]]
-                near, near_rich = order(v["plain"] @ q), order(v["rich"] @ q)
-                walk = by_passage(v["passages"] @ q, i)
+                q = v["at"][i]
+                near, near_rich = order(v["plain"][q]), order(v["rich"][q])
+                walk = by_passage(v["passages"][q], i)
                 found |= {
                     f"{name}": near, f"{name}, with graph context": near_rich,
                     f"{name} + keywords": fuse(near_rich, keys, size=len(steps)),
                     f"{name}, passages": walk,
                     f"{name}, passages + keywords": fuse(walk, key_passages, size=len(steps)),
-                    f"{name}, everything": fuse(walk, key_passages, near_rich, keys, size=len(steps)),
+                    f"{name}, passages + keywords + names": fuse(
+                        walk, key_passages, keys, size=len(steps)
+                    ),
+                    f"{name}, everything": fuse(
+                        walk, key_passages, near_rich, keys, size=len(steps)
+                    ),
                 }  # fmt: skip
+            found["arctic-xs, everything, then PageRank"] = wander(found["arctic-xs, everything"])
             for method, ranked in found.items():
                 ranks[half][method].append(int(np.where(ranked == goal[i])[0][0]) + 1)
 
-    best = sorted(ranks["tuning"], key=lambda m: -ndcg(ranks["tuning"][m]).mean())
+    def tuned(method: str) -> float:
+        """Both styles of writing count the same, whatever their number of sentences."""
+        halves = (ndcg(ranks[half][method]).mean() for half in ("tuning", "CISA tuning"))
+        return float(np.mean(list(halves)))
+
+    best = sorted(ranks["tuning"], key=lambda method: -tuned(method))
     sizes = ", ".join(f"{half} {len(chosen)}" for half, chosen in questions.items())
     print(f"Questions: {sizes}. Scores: nDCG@10 (95% interval), right at first, right in the top 5")
-    print(f"{'':40}{'tuning':>7} | {'test':^34} | {'CISA':^34}")
+    print(f"{'':40}{'tuning':>7} | {'test':^34} | {'CISA test':^34}")
     for method in best:
-        row = f"{method:40}{ndcg(ranks['tuning'][method]).mean():7.3f}"
-        for half in ("test", "CISA"):
+        row = f"{method:40}{tuned(method):7.3f}"
+        for half in ("test", "CISA test"):
             row += f" | {summary(ranks[half][method], [actor[i] for i in questions[half]])}"
         print(row)
 

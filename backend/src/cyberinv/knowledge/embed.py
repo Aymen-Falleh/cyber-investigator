@@ -10,6 +10,8 @@ from tokenizers import Padding, Tokenizer, Truncation
 
 Vectors = NDArray[np.float32]
 Small = NDArray[np.int8]
+# What snowflake-arctic-embed was trained to see before a question.
+PROMPT = "Represent this sentence for searching relevant passages: "
 MAX_TOKENS, BATCH, DIMENSIONS = 256, 32, 384
 
 

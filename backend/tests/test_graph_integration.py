@@ -5,6 +5,7 @@ import os
 import pytest
 
 from cyberinv.config import Settings
+from cyberinv.knowledge.embed import PROMPT, Embedder
 from cyberinv.knowledge.queries import Graph
 from cyberinv.knowledge.store import connect
 
@@ -20,7 +21,9 @@ def graph():
             driver.verify_connectivity()
         except Exception:
             pytest.skip("database is not running")
-        graph = Graph(driver)
+        model = Settings().embedder
+        ready = (model / "tokenizer.json").exists()
+        graph = Graph(driver, Embedder(model, PROMPT) if ready else None)
         if not graph.search("PowerShell"):
             pytest.skip("graph is not loaded")
         yield graph
@@ -48,3 +51,15 @@ def test_paths_show_the_software_between_a_group_and_a_step(graph):
 def test_search_treats_operators_as_plain_words(graph):
     assert graph.search('NOT "AND ) OR powershell:*~')
     assert graph.search("!!!") == []
+
+
+def test_a_sentence_from_a_report_leads_to_the_technique(graph):
+    rows = graph.search("the intruder copied our files to a cloud storage account")
+    assert "T1567.002" in [row["id"] for row in rows[:3]]
+    [hit] = [row for row in rows if row["id"] == "T1567.002"]
+    assert hit["passage"]["text"] and hit["passage"]["url"].startswith("http")
+
+
+def test_a_name_finds_its_own_item_first(graph):
+    assert graph.search("Mimikatz")[0]["id"] == "S0002"
+    assert graph.search("CWE-89")[0]["id"] == "CWE-89"

@@ -26,6 +26,31 @@ Measured results, including weak ones. More are added as parts are finished.
 
 On 203 held-out test reports, the right group is first 32.5% of the time and in the top five 53.7%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
 
+## Finding the right knowledge
+
+The question: given a sentence about what an intruder did, which search finds the right technique among
+706? Two tests: 1,000 sentences that ATT&CK wrote about groups, and 638 sentences from CISA advisories,
+which other people wrote and tagged. Names were removed, and no search could use a passage about the
+same actor or from the same report. The method was chosen on separate tuning sentences.
+
+| Search | ATT&CK, nDCG@10 | right in the top 5 | CISA, nDCG@10 | right in the top 5 |
+|---|---|---|---|---|
+| Keywords on technique texts | 0.485 | 56.5% | 0.352 | 42.6% |
+| Vectors on technique texts (ordinary RAG) | 0.494 | 56.1% | 0.380 | 44.7% |
+| Both of these | 0.544 | 62.2% | 0.430 | 50.3% |
+| Vectors on report sentences, then follow the link | 0.728 | 82.4% | 0.471 | 56.4% |
+| **All four together (used in the app)** | **0.738** | **84.1%** | **0.528** | **62.4%** |
+
+The 95% intervals of the last row are 0.713 to 0.766 and 0.461 to 0.610. For ordinary RAG they are
+0.459 to 0.530 and 0.304 to 0.490. The full table comes from `evals/search.py`, the reasons are in
+[decision 9](decisions/0009-search.md).
+
+**Read these numbers with care**
+- Real reports are clearly harder: for CISA's sentences the right technique is missing from the top
+  five more than a third of the time. The investigator therefore reads several results.
+- Searching report sentences by keywords alone gets 0.750 on the first test. Vectors help mostly on
+  text by other authors.
+
 ## Suggesting what to check next
 
 Half of each report's steps are hidden, along with its whole group. Ten suggestions recover 30.9% of what they could, against 26.2% for simply naming the most common techniques (gain 3.1 to 6.3 points, 95% interval, 183 test reports). See [decision 4](decisions/0004-next-steps.md).

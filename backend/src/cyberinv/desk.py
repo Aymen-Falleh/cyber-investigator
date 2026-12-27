@@ -33,10 +33,10 @@ from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import MESSAGE, Failed, Message, Reading, Scene
 from cyberinv.investigate.tools import Library
 from cyberinv.investigate.web import Web
-from cyberinv.knowledge.embed import Embedder
+from cyberinv.knowledge.embed import PROMPT, Embedder
 from cyberinv.knowledge.queries import Graph
 from cyberinv.knowledge.snapshot import read as read_snapshot
-from cyberinv.knowledge.store import connect, load, loaded_version
+from cyberinv.knowledge.store import Vectors, connect, load, loaded_version
 
 log = logging.getLogger(__name__)
 MAX_RUNS = 8
@@ -144,7 +144,7 @@ class Desk:
         if not (self.settings.embedder / "tokenizer.json").exists():
             log.warning("No embedding model in %s: searching by words only", self.settings.embedder)
             return None
-        return Embedder(self.settings.embedder)
+        return Embedder(self.settings.embedder, PROMPT)
 
     async def _prepare(self) -> None:
         """Load the packaged knowledge once. Later starts find it already there."""
@@ -155,7 +155,8 @@ class Desk:
         while not self.ready:
             try:
                 if await asyncio.to_thread(loaded_version, self._driver) != knowledge.version:
-                    vectors = np.load(PACKAGED / "passages.npy")
+                    with np.load(PACKAGED / "vectors.npz") as file:
+                        vectors: Vectors = {"items": file["items"], "passages": file["passages"]}
                     await asyncio.to_thread(
                         load, self._driver, knowledge, knowledge.version, vectors
                     )
