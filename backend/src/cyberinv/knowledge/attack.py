@@ -42,6 +42,7 @@ class Node:
     description: str = ""
     aliases: tuple[str, ...] = ()
     url: str = ""
+    extra: dict[str, Any] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +59,15 @@ class Knowledge:
     nodes: dict[str, Node] = field(default_factory=dict)
     edges: list[Edge] = field(default_factory=list)
     version: str = ""
+    renamed: dict[str, str] = field(default_factory=dict)  # retired id -> its replacement
+
+    def current(self, key: str) -> str:
+        """Follow retired ids to the one in use. Older rules and reports still cite them."""
+        seen = set()
+        while key in self.renamed and key not in seen:
+            seen.add(key)
+            key = self.renamed[key]
+        return key
 
     def of_kind(self, kind: str) -> list[Node]:
         return [node for node in self.nodes.values() if node.kind == kind]
@@ -71,13 +81,30 @@ def _sources(item: dict[str, Any]) -> tuple[Source, ...]:
     )
 
 
+def _renamed(objects: list[dict[str, Any]]) -> dict[str, str]:
+    public = {
+        item["id"]: ref["external_id"]
+        for item in objects
+        for ref in item.get("external_references", [])
+        if ref.get("source_name") == "mitre-attack" and "external_id" in ref
+    }
+    return {
+        public[item["source_ref"]]: public[item["target_ref"]]
+        for item in objects
+        if item.get("relationship_type") == "revoked-by"
+        and item["source_ref"] in public
+        and item["target_ref"] in public
+        and public[item["source_ref"]] != public[item["target_ref"]]
+    }
+
+
 def read_attack(path: Path) -> Knowledge:
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8") as file:
         objects = json.load(file)["objects"]
     live = [o for o in objects if not o.get("revoked") and not o.get("x_mitre_deprecated")]
 
-    knowledge = Knowledge()
+    knowledge = Knowledge(renamed=_renamed(objects))
     public: dict[str, str] = {}
     tactics: dict[str, str] = {}
     for item in live:
