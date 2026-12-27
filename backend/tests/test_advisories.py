@@ -1,4 +1,10 @@
-from cyberinv.knowledge.advisories import TECHNIQUE, parse_passages, strip_tags
+from cyberinv.knowledge.advisories import (
+    TECHNIQUE,
+    parse_passages,
+    read_advisories,
+    strip_tags,
+)
+from cyberinv.knowledge.attack import Edge, Knowledge, Node, Source
 
 PAGE = """
 <h2>Summary</h2><p>This summary must not be included in the passages.</p>
@@ -32,3 +38,20 @@ def test_labels_stay_with_their_own_sentence():
 def test_text_never_leaks_the_labels():
     assert not any(TECHNIQUE.search(p.text) for p in parse_passages(PAGE))
     assert strip_tags("Used RDP [T1021.001, T1078] and TA0008 tools.") == "Used RDP and tools."
+
+
+def test_a_report_is_linked_to_its_techniques_in_its_own_words(tmp_path):
+    (tmp_path / "aa24-001a.html").write_text(f"<h1>A gang</h1>{PAGE}", encoding="utf-8")
+    (tmp_path / "aa20-001a.html").write_text("<h1>No tags</h1><h2>Technical Details</h2>")
+    page = Source("CISA", "", "https://www.cisa.gov/uscert/ncas/alerts/aa24-001a")
+    names = {"G1": "Group", "T1566": "Technique", "T1570": "Technique"}
+    nodes = {key: Node(key, kind, key) for key, kind in names.items()}
+    known = Knowledge(nodes, [Edge("G1", "USES", "T1566", "", (page,))])
+    found = read_advisories(tmp_path, known)
+    assert [n.name for n in found.nodes.values()] == ["A gang"]
+    assert [(e.kind, e.end) for e in found.edges] == [
+        ("DESCRIBES", "T1566"),
+        ("DESCRIBES", "T1570"),
+        ("ABOUT", "G1"),
+    ]
+    assert found.edges[0].description == "Actors sent phishing emails to staff."

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 from neo4j import Driver
 from neo4j.exceptions import DriverError, Neo4jError
 
@@ -32,6 +33,7 @@ from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import MESSAGE, Failed, Message, Reading, Scene
 from cyberinv.investigate.tools import Library
 from cyberinv.investigate.web import Web
+from cyberinv.knowledge.embed import Embedder
 from cyberinv.knowledge.queries import Graph
 from cyberinv.knowledge.snapshot import read as read_snapshot
 from cyberinv.knowledge.store import connect, load, loaded_version
@@ -137,14 +139,26 @@ class Desk:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    def _embedder(self) -> Embedder | None:
+        """Without the model the search still works, by words only."""
+        if not (self.settings.embedder / "tokenizer.json").exists():
+            log.warning("No embedding model in %s: searching by words only", self.settings.embedder)
+            return None
+        return Embedder(self.settings.embedder)
+
     async def _prepare(self) -> None:
         """Load the packaged knowledge once. Later starts find it already there."""
         knowledge = await asyncio.to_thread(read_snapshot, PACKAGED / "knowledge.json.gz")
-        self._library = await asyncio.to_thread(Library.open, knowledge, Graph(self._driver))
+        self._library = await asyncio.to_thread(
+            Library.open, knowledge, Graph(self._driver, self._embedder())
+        )
         while not self.ready:
             try:
                 if await asyncio.to_thread(loaded_version, self._driver) != knowledge.version:
-                    await asyncio.to_thread(load, self._driver, knowledge, knowledge.version)
+                    vectors = np.load(PACKAGED / "passages.npy")
+                    await asyncio.to_thread(
+                        load, self._driver, knowledge, knowledge.version, vectors
+                    )
                 self.ready = True
             except (DriverError, Neo4jError, OSError) as error:
                 log.warning("Waiting for the database: %s", type(error).__name__)

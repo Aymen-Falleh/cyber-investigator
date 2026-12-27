@@ -161,6 +161,12 @@ class Tools:
             )
             result.sources.append(source.id)
             lines.append(f"[{source.id}] {row['kind']} {row['id']} {row['name']}: {source.quote}")
+            if passage := row.get("passage"):  # what a published report says about it
+                title = passage["title"] or passage["by"]
+                quote = brief(passage["text"], 300)
+                report = self.board.cite(title, passage["url"], {row["id"]}, quote)
+                result.sources.append(report.id)
+                lines.append(f"[{report.id}] seen in {passage['by']}: {quote}")
         result.found = "\n".join(lines) or result.found
         return result
 

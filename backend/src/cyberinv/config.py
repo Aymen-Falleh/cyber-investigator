@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     searxng_url: str = ""
     static_dir: Path = Path("static")
     data_dir: Path = Path("data")
+    embedder: Path = Path("embedder")  # folder with the ONNX model, filled by the Dockerfile
 
 
 @lru_cache

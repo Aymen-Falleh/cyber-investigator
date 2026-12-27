@@ -1,8 +1,8 @@
 """Build the knowledge file from the downloaded sources.
 
-Run: python -m cyberinv.knowledge.build SOURCE_DIR OUT_DIR
+Run: python -m cyberinv.knowledge.build SOURCE_DIR OUT_DIR MODEL_DIR
 SOURCE_DIR holds: attack.json.gz, kev.json, cwe.zip, capec.xml, d3fend.json, coun7er.json,
-sigma.zip
+sigma.zip, and the folder advisories with pages from cisa.gov. MODEL_DIR: see the Dockerfile.
 """
 
 import hashlib
@@ -10,10 +10,15 @@ import sys
 import zipfile
 from pathlib import Path
 
+import numpy as np
+
+from cyberinv.knowledge.advisories import read_advisories
 from cyberinv.knowledge.attack import read_attack
 from cyberinv.knowledge.coun7er import read_coun7er
 from cyberinv.knowledge.d3fend import read_d3fend
-from cyberinv.knowledge.snapshot import save
+from cyberinv.knowledge.embed import Embedder, shrink
+from cyberinv.knowledge.snapshot import read, save
+from cyberinv.knowledge.store import edge_rows, passages
 from cyberinv.knowledge.weaknesses import merge, read_capec, read_cwe, read_kev
 
 
@@ -34,7 +39,7 @@ def windows_rules(source: Path, target: Path) -> int:
 
 
 def main() -> None:
-    sources, out = Path(sys.argv[1]), Path(sys.argv[2])
+    sources, out, model = map(Path, sys.argv[1:4])
     out.mkdir(parents=True, exist_ok=True)
     knowledge = merge(
         read_attack(sources / "attack.json.gz"),
@@ -44,11 +49,15 @@ def main() -> None:
         read_d3fend(sources / "d3fend.json"),
         read_coun7er(sources / "coun7er.json"),
     )
+    knowledge = merge(knowledge, read_advisories(sources / "advisories", knowledge))
     # The fingerprint makes every install reload when anything in the content changed.
     content = repr((sorted(knowledge.nodes.items()), knowledge.edges)).encode()
     versions = [v for v in knowledge.version.split(", ") if v]
     knowledge.version = " ".join([*versions, hashlib.sha256(content).hexdigest()[:8]])
     save(knowledge, out / "knowledge.json.gz")
+    texts = [row["description"] for row in passages(edge_rows(read(out / "knowledge.json.gz")))]
+    np.save(out / "passages.npy", shrink(Embedder(model, threads=6).texts(texts)))
+    print(f"{len(texts)} sentences from reports")
     print(f"{len(knowledge.nodes)} items, {len(knowledge.edges)} links, {knowledge.version}")
     print(f"{windows_rules(sources / 'sigma.zip', out / 'sigma-windows.zip')} rule files")
 
