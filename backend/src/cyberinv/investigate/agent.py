@@ -582,6 +582,19 @@ class Investigator:
         )
 
     def _no_sign(self, tell: Any) -> None:
+        if self._unreadable():
+            tell(
+                Finished(
+                    answer="not-enough",
+                    summary="Most of this file is in a format I cannot read, so I cannot tell. "
+                    "Please send the log itself, such as the access log of your site.",
+                    unknown=["What the unreadable lines say."],
+                    dropped=0,
+                    models=[],
+                    limits=self._limits(),
+                )
+            )
+            return
         tried = [c for c in self.board.case.clues if c.weight == "weak"]
         for clue in tried[:6]:
             tell(Claim(section="happened", text=f"{clue.title}: tried, no sign it worked.",
@@ -607,16 +620,21 @@ class Investigator:
         only_requests = set(case.kinds) <= {"web", "text"}
         return "probably" if answer == "yes" and only_requests else answer
 
+    def _unreadable(self) -> bool:
+        return self.board.case.kinds.get("text", 0) > self.board.case.events / 2
+
     def _limits(self) -> list[str]:
         case, limits = self.board.case, []
         for start, end in case.gaps[:3]:
             limits.append(f"Nothing was logged from {start:%d %b %H:%M} to {end:%H:%M} UTC.")
-        if case.kinds.get("text", 0) > case.events / 2:
+        if self._unreadable():
             limits.append("More than half of the lines are in a format that was not recognised.")
-        if set(case.kinds) <= {"web", "text"}:
+        if "web" in case.kinds and set(case.kinds) <= {"web", "text"}:
             limits.append("A web log shows requests, not what happened inside the server.")
         if self.tools.web is None:
             limits.append("Live web search was off, so only the built-in knowledge was used.")
+        elif self.tools.web.down:
+            limits.append("Live web search did not answer, so recent reports may be missing.")
         if self.unread:
             limits.append("No second model was available to check the sentences against the proof.")
         return limits

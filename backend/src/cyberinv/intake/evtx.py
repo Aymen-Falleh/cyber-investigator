@@ -5,6 +5,7 @@ clears a log often leaves them behind.
 """
 
 import json
+import struct
 import warnings
 from collections.abc import Iterator
 from pathlib import Path
@@ -56,11 +57,25 @@ def flat(event: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _is_empty(path: Path) -> bool:
+    """A sound file that never held a record: its header says that the next one is number 1."""
+    with path.open("rb") as file:
+        head = file.read(48)
+    if len(head) < 48:
+        return False
+    (following,), (size,) = struct.unpack_from("<Q", head, 24), struct.unpack_from("<H", head, 40)
+    return bool(following <= 1 and size == 4096)
+
+
 def evtx_lines(path: Path) -> Iterator[str]:
     """One JSON line per record, so the rest of the app needs no second reader."""
     parser = PyEvtxParser(str(path), skip_errors=True, recover_records=True)
+    found = False
     for record in parser.records_json():
+        found = True
         fields = flat(json.loads(record["data"]).get("Event") or {})
         if record["recovered"]:
             fields["Recovered"] = True
         yield json.dumps(fields, ensure_ascii=False)
+    if not found and not _is_empty(path):
+        raise EOFError("no readable record")  # damaged, which is not the same as empty

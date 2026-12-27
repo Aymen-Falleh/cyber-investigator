@@ -213,7 +213,7 @@ class Pages:
     """Stands in for the web reader."""
 
     def __init__(self, *pages):
-        self.pages, self.left, self.asked = list(pages), 5, []
+        self.pages, self.left, self.asked, self.down = list(pages), 5, [], False
 
     async def research(self, question, *, site="", pages=3):
         self.asked.append(question)
@@ -236,6 +236,13 @@ async def test_a_similar_report_is_shown_but_never_as_the_same_attack():
     assert "cisa.gov" in claim.text and "not that it is the same" in claim.text
     [source] = [m for m in story if m.type == "source" and m.id == claim.proof[0]]
     assert source.url == GOOD.url and "</web>" not in source.quote
+
+
+async def test_a_search_without_answer_is_admitted():
+    web = Pages()
+    web.down = True
+    story = await with_web(web, [])
+    assert any("did not answer" in limit for limit in story[-1].limits)
 
 
 async def test_one_unverified_site_is_not_enough():
@@ -266,3 +273,9 @@ async def test_a_lone_alert_is_not_called_a_break_in():
     story = [m async for m in Investigator(Board(case), library(False), None).run()]
     assert story[-1].type == "finished" and story[-1].answer == "not-enough"
     assert [c.priority for c in story if c.type == "claim" and c.section == "do"] == ["now", "soon"]
+
+
+async def test_a_file_that_cannot_be_read_is_never_called_clean():
+    story = await investigate(["PID USER COMMAND", "1 root python shop.py", "7 root sh"])
+    assert story["finished"][0].answer == "not-enough"
+    assert "cannot read" in story["finished"][0].summary
