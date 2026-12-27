@@ -1,0 +1,29 @@
+# A staged break-in on this computer only: no published ports, and no way out of the network.
+name: cyber-lab
+services:
+  shop:
+    build: .
+    image: cyber-lab
+    environment: { FIXED: "${FIXED:-0}" }
+    networks: [inside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  proxy:
+    image: nginx:1.29-alpine
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [inside]
+    depends_on: [shop]
+  visitors:
+    image: cyber-lab
+    command: python traffic.py visitors
+    networks: [inside]
+    profiles: [traffic]
+  intruder:
+    image: cyber-lab
+    command: python traffic.py intruder
+    networks: [inside]
+    profiles: [traffic]
+networks:
+  inside:
+    internal: true

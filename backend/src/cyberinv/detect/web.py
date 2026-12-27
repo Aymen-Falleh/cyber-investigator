@@ -10,6 +10,7 @@ from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
+from ipaddress import ip_address
 from typing import Literal
 from urllib.parse import unquote_plus
 
@@ -121,6 +122,14 @@ LOGIN = re.compile(r"/(?:login|signin|sign-in|auth|token|wp-login\.php|session)s
 GUESS_LIMIT, GUESS_WINDOW = 10, timedelta(minutes=5)
 MISS_LIMIT, MISS_WINDOW = 30, timedelta(minutes=5)
 MAX_EXAMPLES = 20
+PER_VISITOR = ("password-guessing", "password-guessed", "path-guessing")
+
+
+def _private(address: str) -> bool:
+    try:
+        return ip_address(address).is_private
+    except ValueError:
+        return False
 
 
 def decode(text: str) -> str:
@@ -167,6 +176,7 @@ class WebDetector:
         self._guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
         self._misses: dict[str, _Window] = defaultdict(lambda: _Window(MISS_LIMIT, MISS_WINDOW))
         self._guessing: set[str] = set()
+        self._clients: dict[str, set[str]] = defaultdict(set)  # who each server talked to
 
     def _add(self, finding: Finding) -> None:
         key = (finding.ip, finding.rule, finding.outcome)
@@ -180,6 +190,7 @@ class WebDetector:
         if event.kind != "web":
             return
         fields, ip = event.fields, event.ip
+        self._clients[event.host].add(ip)
         path, status = str(fields.get("path", "")), int(fields.get("status", 0))
         target = decode(f"{path}?{fields.get('query', '')}".rstrip("?"))
         for rule in RULES:
@@ -267,7 +278,28 @@ class WebDetector:
 
     def findings(self) -> list[Finding]:
         """Grouped by address, rule and outcome, in order of first appearance."""
-        return sorted(self._found.values(), key=lambda f: f.lines[0])
+        proxies = self._proxies()
+        real = {(f.rule, f.outcome) for f in self._found.values() if f.ip not in proxies}
+        found = [
+            f
+            for f in self._found.values()
+            # Counting per visitor means nothing for a proxy, which stands for all of them.
+            if f.ip not in proxies or not (f.rule in PER_VISITOR or (f.rule, f.outcome) in real)
+        ]
+        return sorted(found, key=lambda f: f.lines[0])
+
+    def _proxies(self) -> set[str]:
+        """Private addresses that only pass requests on.
+
+        Behind Nginx an app sees one visitor: Nginx. When the log of Nginx is here too, it has
+        the same requests with the real addresses, so the app's copy would count them twice.
+        """
+        servers = self._clients.values()
+        busy = set().union(*(ips for ips in servers if len(ips) > 1))
+        if not busy:
+            return set()
+        alone = {next(iter(ips)) for ips in servers if len(ips) == 1}
+        return {ip for ip in alone - busy if _private(ip)}
 
 
 def detect_web(events: Iterable[Event]) -> Iterator[Finding]:

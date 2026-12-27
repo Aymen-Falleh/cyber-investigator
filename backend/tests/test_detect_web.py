@@ -112,3 +112,29 @@ def test_wording_shown_to_people_is_plain():
     findings = list(detect_web(read_events(lines)))
     assert [f.title for f in findings] == ["Password guessing", "Sign-in after password guessing"]
     assert not any("_" in f"{f.title}{f.reason}" for f in findings)
+
+
+def behind(service, line):
+    return f"{service}  | {line}"
+
+
+def app(target, status, ip="172.18.0.3"):
+    return behind("app-1", f'INFO:     {ip}:4000 - "GET {target} HTTP/1.1" {status}')
+
+
+def test_an_attack_seen_by_the_proxy_and_the_app_is_counted_once():
+    attack = "/item?id=1%27%20UNION%20SELECT%201"
+    lines = [
+        behind("proxy-1", hit("/", ip="203.0.113.1")), app("/", 200),
+        behind("proxy-1", hit(attack, ip="203.0.113.9")), app(attack, 200),
+    ]  # fmt: skip
+    [finding] = detect_web(read_events(lines))
+    assert finding.ip == "203.0.113.9" and finding.count == 1
+
+
+def test_an_intruder_who_only_visits_one_server_is_not_taken_for_a_proxy():
+    lines = [behind("proxy-1", hit("/", ip=f"203.0.113.{n}")) for n in range(1, 4)]
+    [finding] = detect_web(read_events([*lines, app("/uploads/a.php", 200)]))
+    assert finding.rule == "web-shell"
+    [finding] = detect_web(read_events([*lines, app("/uploads/a.php", 200, ip="198.51.100.4")]))
+    assert finding.ip == "198.51.100.4"

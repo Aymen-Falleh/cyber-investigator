@@ -89,9 +89,9 @@ export function useCase() {
 
   /** Returns what went wrong, or null when the investigation has started. */
   const investigate = useCallback(
-    async (log: File): Promise<string | null> => {
+    async (logs: File[]): Promise<string | null> => {
       const body = new FormData();
-      body.append("file", log);
+      for (const log of logs) body.append("file", log);
       try {
         const reply = await fetch("/api/cases", { method: "POST", body });
         if (!reply.ok) return await reasonOf(reply);

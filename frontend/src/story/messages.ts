@@ -4,6 +4,8 @@ export type Program = {
   name: string;
   command: string;
   line: number;
+  file?: string;
+  row?: number;
   parent: string;
   host: number;
   at: number;
@@ -25,6 +27,8 @@ export type Clue = {
   title: string;
   weight: "strong" | "medium" | "weak";
   lines: number[];
+  file?: string; // filled when several logs were sent together
+  row?: number;
   count: number;
   sample: string;
   techniques: string[];

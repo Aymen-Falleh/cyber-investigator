@@ -92,8 +92,8 @@ export function Theatre() {
             if (file?.live) void replay(SAMPLE);
             start();
           }}
-          onLog={async (log) => {
-            const wrong = await investigate(log);
+          onLog={async (logs) => {
+            const wrong = await investigate(logs);
             if (!wrong) start();
             return wrong;
           }}

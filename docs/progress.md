@@ -30,8 +30,8 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - **Done when:** a fresh install loads the graph and every extracted edge has a verified quote
 
 ### 3. Log intake
-- [ ] Formats: Docker and app logs (FastAPI/Uvicorn, JSON lines), Nginx/Apache, Vercel export, Linux sign-in and audit logs, Windows JSON and EVTX
-- [ ] "Was I hacked?" questions, log guides and evidence checks
+- [ ] Formats: Docker and app logs (FastAPI/Uvicorn, JSON lines), Nginx/Apache, Vercel export, Linux sign-in and audit logs, Windows JSON and EVTX  (AWS and Cloudflare exports left out)
+- [x] "Was I hacked?" questions and log guides
 - [ ] Web and container rules: mostly our own, based on OWASP guidance, plus the relevant Sigma rules; each with attack and harmless tests
 - [x] Stream large files instead of loading them whole
 - [x] Normalise, detect, deduplicate, redact and build the timeline
