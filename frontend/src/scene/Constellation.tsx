@@ -116,6 +116,8 @@ function StarMark({ star, sky, still }: { star: Star; sky: Sky; still: boolean }
     [],
   );
   const lit = litAt(star, sky);
+  // The same tool run three times in a row needs its name only once.
+  const repeat = sky.stars[star.order - 1]?.name === star.name;
   const shape = star.order === 0 ? "start" : star.flagged ? "alert" : "quiet";
   const colour = shape === "quiet" ? COLOURS.lamp : shape === "alert" ? COLOURS.clue : COLOURS.serious;
 
@@ -145,7 +147,7 @@ function StarMark({ star, sky, still }: { star: Star; sky: Sky; still: boolean }
     if (label.current) {
       const chapter = CHAPTERS[chapterAt(t)];
       const proof = chapter.proof?.(sky)?.id === star.id;
-      const show = on > 0.5 && (exploring || proof || (since < 2.2 && star.order !== 0));
+      const show = on > 0.5 && (exploring || proof || (since < 2.2 && star.order !== 0 && !repeat));
       label.current.dataset.on = String(show || selected === star.id);
       label.current.tabIndex = show && exploring ? 0 : -1;
     }

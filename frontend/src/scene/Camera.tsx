@@ -18,16 +18,15 @@ export function shotAt(t: number, still: boolean, narrow: boolean) {
   const now = CHAPTERS[i];
   const before = CHAPTERS[Math.max(0, i - 1)];
   const k = still ? 1 : smooth(Math.min(1, (t - now.start) / MOVE));
-  const from = new THREE.Vector3(...before.shot.from).lerp(a.set(...now.shot.from), k);
-  const look = new THREE.Vector3(...before.shot.look).lerp(b.set(...now.shot.look), k);
+  const view = narrow ? "tall" : "shot";
+  const from = new THREE.Vector3(...before[view].from).lerp(a.set(...now[view].from), k);
+  const look = new THREE.Vector3(...before[view].look).lerp(b.set(...now[view].look), k);
   if (!still) {
     const drift = t * 0.11;
     from.x += Math.sin(drift) * 1.1;
     from.y += Math.sin(drift * 0.7) * 0.5;
     from.z += Math.cos(drift * 0.8) * 0.8;
   }
-  // A tall, narrow screen sees less to the sides, so step back.
-  if (narrow) from.sub(look).multiplyScalar(1.55).add(look);
   return { from, look };
 }
 

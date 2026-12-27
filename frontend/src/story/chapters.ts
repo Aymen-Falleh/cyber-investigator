@@ -12,6 +12,8 @@ export type Chapter = {
   /** The event that proves the line, shown beside it. */
   proof?: (sky: Sky) => Star | undefined;
   shot: Shot;
+  /** Camera for tall, narrow screens, where the wide view would cut the story off. */
+  tall: Shot;
 };
 
 const minutes = (file: CaseFile) =>
@@ -30,6 +32,7 @@ const raw: Omit<Chapter, "start">[] = [
     say: (f) =>
       `${sentence(count(f.hosts.length))} computers. ${minutes(f)} minutes. ${f.events.toLocaleString("en")} things happened.`,
     shot: { from: [3, 34, 38], look: [1, 0, -10] },
+    tall: { from: [3, 50, 56], look: [1, 0, -12] },
   },
   {
     id: "clues",
@@ -38,6 +41,7 @@ const raw: Omit<Chapter, "start">[] = [
     say: (f) =>
       `Almost all of it is ordinary. ${f.flaggedEvents.toLocaleString("en")} of them are not.`,
     shot: { from: [-6, 26, 32], look: [1, 0, -6] },
+    tall: { from: [-6, 38, 48], look: [1, 0, -8] },
   },
   {
     id: "door",
@@ -46,6 +50,7 @@ const raw: Omit<Chapter, "start">[] = [
     say: () => "It starts here. A program, dressed up to look like a document.",
     proof: (sky) => sky.stars[0],
     shot: { from: [-15, 7, 13], look: [-8, 2.6, 0] },
+    tall: { from: [-17, 8, 19], look: [-9.4, 4.2, 0] },
   },
   {
     id: "chain",
@@ -53,7 +58,8 @@ const raw: Omit<Chapter, "start">[] = [
     length: 15,
     say: () => "One program opens another, and each does a little more. Follow the light.",
     proof: (sky) => named(sky, /^sdclt/i),
-    shot: { from: [1.5, 8.5, 26], look: [1.8, 5.6, 0] },
+    shot: { from: [2.9, 8.5, 26.5], look: [3.2, 5.6, 0] },
+    tall: { from: [-1, 13, 57], look: [-1, 10, 0] },
   },
   {
     id: "jump",
@@ -62,6 +68,7 @@ const raw: Omit<Chapter, "start">[] = [
     say: () => "Then it signs in to a second computer, using a staff account’s password.",
     proof: (sky) => named(sky, /^psexec/i),
     shot: { from: [20, 16, 27], look: [17, 5.2, -7] },
+    tall: { from: [-20, 19, 22], look: [17, 9, -8] },
   },
   {
     id: "theft",
@@ -70,6 +77,7 @@ const raw: Omit<Chapter, "start">[] = [
     say: () => "There it packs up files, locks them with a password, and wipes its tools.",
     proof: (sky) => named(sky, /^rar/i),
     shot: { from: [B[0] + 1, 8.5, B[2] + 17], look: [B[0] + 1.2, 4.6, B[2]] },
+    tall: { from: [B[0], 11, B[2] + 33], look: [B[0], 8, B[2]] },
   },
   {
     id: "whole",
@@ -77,6 +85,7 @@ const raw: Omit<Chapter, "start">[] = [
     length: 9,
     say: (f) => `From ${f.events.toLocaleString("en")} events to one story. Every light on this map is a line in the log.`,
     shot: { from: [19, 25, 38], look: [13, 3, -7] },
+    tall: { from: [-26, 30, 36], look: [13, 5, -6] },
   },
 ];
 
