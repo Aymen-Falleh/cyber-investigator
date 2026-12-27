@@ -64,6 +64,21 @@ class Remedy(BaseModel):
     phase: Phase
 
 
+class Repair(BaseModel):
+    """How to close one weakness that the log points to, with an example in code."""
+
+    type: Literal["repair"] = "repair"
+    weakness: str  # a CWE id
+    source: str
+    action: str
+    why: str
+    steps: list[str]
+    before: str
+    after: str
+    check: str  # how to see for yourself that it is closed
+    proof: list[str]  # clue ids
+
+
 class Failed(BaseModel):
     type: Literal["failed"] = "failed"
     reason: str
@@ -157,9 +172,18 @@ class Finished(BaseModel):
     limits: list[str]
 
 
+class Answered(BaseModel):
+    """A question the reader asked after the report, and the sentences that held."""
+
+    type: Literal["answered"] = "answered"
+    question: str
+    result: Literal["answer", "cannot_tell", "off_topic", "no_model"]
+    sentences: list[Claim]
+
+
 Message = (
-    Reading | Scene | Failed | Remedy
+    Reading | Scene | Failed | Remedy | Repair
     | StageStarted | ClueFound | SourceFound | TheoryFormed | CheckStarted | CheckFinished
-    | TheoryJudged | Claim | Finished
+    | TheoryJudged | Claim | Finished | Answered
 )  # fmt: skip
 MESSAGE: TypeAdapter[Message] = TypeAdapter(Annotated[Message, Field(discriminator="type")])

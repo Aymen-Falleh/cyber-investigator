@@ -215,6 +215,29 @@ main[data-begun="false"] .sky::after { inset: 0 auto 0 0; height: auto; width: 6
 .file th, .file td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem 0.5rem 0; border-top: 1px solid var(--fold); font-variant-numeric: tabular-nums; }
 .file td code { display: block; font: 400 0.75rem/1.5 var(--record); color: var(--pencil); overflow-wrap: anywhere; }
 
+.answers > li { padding: 1rem 0; border-top: 1px solid var(--fold); animation: lay 0.6s var(--out) both; }
+.answers h3 { font: italic 300 1.375rem/1.3 var(--voice); margin-bottom: 0.35rem; }
+.answers li li { padding: 0.3rem 0; max-width: 62ch; }
+.answers [role="alert"], .ask [role="alert"] { color: var(--stamp); }
+.looking::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.6rem; border-radius: 50%; background: var(--stamp); animation: heart 1.6s infinite; }
+.ask form { display: grid; gap: 0.4rem; padding-top: 1rem; border-top: 1px solid var(--fold); }
+.ask form label { color: var(--pencil); font-size: 0.875rem; }
+.ask form div { display: flex; gap: 0.5rem; }
+.ask input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: none; border: 1px solid var(--pencil); border-radius: 3px; padding: 0.7rem 0.85rem; }
+.file .ideas { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin-top: 0.75rem; max-width: none; }
+.ideas button { font-size: 0.875rem; color: var(--pencil); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--fold); padding: 0.2rem 0; text-align: left; }
+.ideas button:hover { color: var(--ink); text-decoration-color: var(--stamp); }
+
+.repairs > li { padding: 1.25rem 0; border-top: 1px solid var(--fold); }
+.repairs h3 { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; margin-bottom: 0.35rem; max-width: 34em; text-wrap: balance; }
+.repairs li ol { list-style: decimal; padding-left: 1.25rem; margin: 0.6rem 0; }
+.repairs li li { padding: 0.15rem 0; }
+.repairs figure { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1rem; margin: 1rem 0; align-items: baseline; }
+.repairs figcaption { font-size: 0.875rem; color: var(--pencil); }
+.repairs pre { font: 0.8125rem/1.6 var(--record); white-space: pre-wrap; overflow-wrap: anywhere; }
+.repairs pre:first-of-type { color: var(--stamp); }
+@media (max-width: 40rem) { .repairs figure { grid-template-columns: 1fr; gap: 0.2rem; } .repairs pre { margin-bottom: 0.6rem; } }
+
 /* The guide: the same paper, for people who have no log yet. */
 .choice { border: 0; padding: 0; margin: 0 0 2rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0.5rem; }
 .choice legend { font: 650 1.375rem/1.2 var(--plain); letter-spacing: -0.015em; margin-bottom: 0.75rem; }
@@ -272,7 +295,7 @@ main[data-begun="false"] .sky::after { inset: 0 auto 0 0; height: auto; width: 6
 @media print {
   @page { margin: 16mm; }
   html, body, main { height: auto; overflow: visible; position: static; background: none; }
-  .sky, .mark, .controls, .tools, .doing { display: none; }
+  .sky, .mark, .controls, .tools, .doing, .ask form, .ideas, .opening, .choice, .command button { display: none; }
   .file { position: static; width: auto; overflow: visible; padding: 0; background: none; box-shadow: none; animation: none; }
   .file section { break-inside: auto; } .file li, .file h2 { break-inside: avoid; break-after: auto; } .file h2 { break-after: avoid; }
 }

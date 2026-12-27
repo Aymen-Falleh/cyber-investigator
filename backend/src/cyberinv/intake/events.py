@@ -41,7 +41,8 @@ _UVICORN = re.compile(
 )
 _SYSLOG = re.compile(
     r"^(?P<time>[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) "
-    r"(?P<host>\S+) (?P<program>[\w./-]+)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$"
+    # A name that ends in ":" is a program, as in the start-up lines of the Nginx container.
+    r"(?P<host>\S+)(?<!:) (?P<program>[\w./-]+)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$"
 )
 _DOCKER_TIME = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) (.*)$", re.S)
 # "web-1  | message", as printed by docker compose logs

@@ -1,4 +1,6 @@
+import gzip
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -138,3 +140,34 @@ def test_an_intruder_who_only_visits_one_server_is_not_taken_for_a_proxy():
     assert finding.rule == "web-shell"
     [finding] = detect_web(read_events([*lines, app("/uploads/a.php", 200, ip="198.51.100.4")]))
     assert finding.ip == "198.51.100.4"
+
+
+def test_the_staged_break_in_is_found_without_repeats_or_false_alarms():
+    """The log of `lab/`, where the true story is known (lab/answers.md)."""
+    with gzip.open(Path(__file__).parent / "data" / "lab.log.gz", "rt") as log:
+        found = list(detect_web(read_events(log)))
+    assert {f.ip for f in found} == {"172.31.77.66"}
+    assert sorted(f.rule for f in found) == [
+        "command-injection",
+        "password-guessed",
+        "password-guessing",
+        "path-traversal",
+        "record-walk",
+        "secret-files",
+        "sql-injection",
+    ]
+
+
+def test_counting_through_records_is_weak_alone_and_serious_after_a_break_in():
+    walk = [hit(f"/orders/{n}", second=n) for n in range(100, 140)]
+    assert rules(*walk) == {("record-walk", "attempt")}
+    [finding] = detect_web(read_events(walk))
+    assert finding.count == 40
+    assert ("record-walk", "possible") in rules(*walk, hit("/i?id=1%20UNION%20SELECT%201"))
+
+
+def test_normal_browsing_is_not_counting_through_records():
+    assert not rules(*[hit(f"/orders/{n * 97}", second=n) for n in range(1, 40)])  # far apart
+    assert not rules(*[hit(f"/orders/{n}", ip=f"203.0.113.{n}") for n in range(1, 60)])
+    assert not rules(*[hit(f"/news?page={n}", second=n) for n in range(1, 60)])
+    assert not rules(*[hit(f"/orders/{n}", status=404, second=n) for n in range(1, 25)])

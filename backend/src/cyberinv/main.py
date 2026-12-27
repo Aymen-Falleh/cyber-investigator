@@ -12,12 +12,14 @@ from typing import IO, Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, UploadFile
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cyberinv.config import get_settings
 from cyberinv.desk import Desk, Run
 from cyberinv.intake.events import sniff
 from cyberinv.intake.files import MAX_UPLOAD, BadLog, open_logs
+from cyberinv.investigate.questions import MAX_QUESTIONS
+from cyberinv.investigate.story import Message
 
 CHUNK = 1024 * 1024
 
@@ -141,6 +143,24 @@ async def follow_case(
     async for number, message in run.listen(start):
         yield ServerSentEvent(data=message, id=str(number))
     yield ServerSentEvent(event="end", data="end")
+
+
+class Question(BaseModel):
+    text: Annotated[str, Field(min_length=3, max_length=600)]
+
+
+@app.post("/api/cases/{case}/questions")
+async def ask(run: Annotated[Run, Depends(_run)], question: Question) -> list[Message]:
+    """Answer one question about a finished case, with proof for every sentence."""
+    if run.questions is None:
+        raise HTTPException(409, "The investigation is not finished yet.")
+    async with run.asking:
+        if run.questions.asked >= MAX_QUESTIONS:
+            raise HTTPException(429, f"A case can have {MAX_QUESTIONS} questions.")
+        start = len(run.messages)
+        for message in await run.questions.ask(question.text):
+            run.say(message)
+        return run.messages[start:]
 
 
 @app.get("/api/cases/{case}/points")

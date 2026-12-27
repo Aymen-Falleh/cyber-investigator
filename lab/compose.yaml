@@ -17,13 +17,15 @@ services:
   visitors:
     image: cyber-lab
     command: python traffic.py visitors
-    networks: [inside]
+    networks: { inside: { ipv4_address: 172.31.77.20 } }
     profiles: [traffic]
   intruder:
     image: cyber-lab
     command: python traffic.py intruder
-    networks: [inside]
+    networks: { inside: { ipv4_address: 172.31.77.66 } }
     profiles: [traffic]
 networks:
   inside:
     internal: true
+    # Fixed addresses, so the log tells the intruder from the visitors.
+    ipam: { config: [{ subnet: 172.31.77.0/24 }] }

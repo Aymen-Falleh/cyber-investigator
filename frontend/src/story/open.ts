@@ -106,6 +106,28 @@ export function useCase() {
     [follow],
   );
 
+  /** Returns what went wrong, or null when the answer was added to the case. */
+  const ask = useCallback(
+    async (text: string): Promise<string | null> => {
+      if (!file) return LOST;
+      try {
+        const reply = await fetch(`/api/cases/${file.id}/questions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        if (!reply.ok) return await reasonOf(reply);
+        const messages = [...file.messages, ...((await reply.json()) as Message[])];
+        useClock.getState().tell(buildTale(messages));
+        setFile((c) => (c?.id === file.id ? { ...c, messages } : c));
+        return null;
+      } catch {
+        return LOST;
+      }
+    },
+    [file],
+  );
+
   const close = useCallback(() => {
     stop.current();
     history.replaceState(null, "", location.pathname);
@@ -114,5 +136,5 @@ export function useCase() {
   }, []);
 
   useEffect(() => () => stop.current(), []);
-  return { file, replay, follow, investigate, close };
+  return { file, replay, follow, investigate, ask, close };
 }

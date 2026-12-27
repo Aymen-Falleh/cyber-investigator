@@ -1,5 +1,5 @@
 import type { Clue, Program, Source } from "@/story/messages";
-import { displayName, readable, seenAs } from "@/story/names";
+import { computer, displayName, readable, seenAs } from "@/story/names";
 import type { Tale } from "@/story/tale";
 
 const time = (iso: string) => new Date(iso).toISOString().slice(11, 19);
@@ -26,7 +26,7 @@ function ProgramProof({ program, tale }: { program: Program; tale: Tale }) {
       <p className="where">
         Program start, {place(program, program.line)}
         {at !== null && `, ${time(new Date(at).toISOString())} UTC`}
-        {hosts.length > 1 && `, computer ${program.host + 1}`}
+        {hosts.length > 1 && `, ${computer(tale.scene, program.host)}`}
       </p>
       {looked && (
         <p className="seen">
@@ -52,7 +52,7 @@ const Methods = ({ clue }: { clue: Clue }) =>
   ));
 
 function ClueProof({ clue, tale }: { clue: Clue; tale: Tale }) {
-  const computer = tale.scene.hosts.length > 1 ? tale.scene.hosts.indexOf(clue.host) : -1;
+  const host = tale.scene.hosts.length > 1 ? tale.scene.hosts.indexOf(clue.host) : -1;
   return (
     <>
       <h3>{clue.title}</h3>
@@ -60,7 +60,7 @@ function ClueProof({ clue, tale }: { clue: Clue; tale: Tale }) {
         {capital(place(clue, clue.lines[0]))}
         {clue.count > 1 && `, seen ${clue.count.toLocaleString("en")} times`}
         {clue.at && `, first at ${time(clue.at)} UTC`}
-        {computer >= 0 && `, computer ${computer + 1}`}
+        {host >= 0 && `, ${computer(tale.scene, host)}`}
       </p>
       <code>{displayName(clue.sample)}</code>
       <p className="alert why">

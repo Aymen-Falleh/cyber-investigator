@@ -23,7 +23,7 @@ const useStill = () =>
   );
 
 export function Theatre() {
-  const { file, replay, follow, investigate, close } = useCase();
+  const { file, replay, follow, investigate, ask, close } = useCase();
   const [begun, setBegun] = useState(false);
   const [reading, setReading] = useState(false);
   const still = useStill();
@@ -108,7 +108,12 @@ export function Theatre() {
           )}
           {tale && <Controls tale={tale} onFile={() => setReading(true)} onLeave={leave} />}
           {tale?.finished && reading && (
-            <CaseFile tale={tale} onClose={() => setReading(false)} onLeave={leave} />
+            <CaseFile
+              tale={tale}
+              onClose={() => setReading(false)}
+              onLeave={leave}
+              onAsk={file?.live ? ask : undefined}
+            />
           )}
         </>
       )}

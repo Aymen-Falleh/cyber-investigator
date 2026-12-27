@@ -13,9 +13,15 @@ export function seenAs(name: string): string | null {
   return before + [...after].reverse().join("");
 }
 
+/** What to call a computer. A live case has the real name, a recording only an alias. */
+export function computer(scene: Scene, place: number): string {
+  const name = scene.hosts[place] ?? "";
+  return !name || /^HOST-\d+$/.test(name) ? `computer ${place + 1}` : name.split(".")[0];
+}
+
 /** Replaced names such as HOST-4 say nothing to a reader, so number the computers instead. */
 export const readable = (text: string, scene: Scene): string =>
   displayName(text).replace(/\bHOST-\d+\b/g, (alias) => {
     const place = scene.hosts.indexOf(alias);
-    return place < 0 ? alias : `computer ${place + 1}`;
+    return place < 0 ? alias : computer(scene, place);
   });

@@ -92,6 +92,7 @@ class Models:
     budget: int = 16
     calls: int = 0
     used: list[str] = field(default_factory=list)  # which model gave each answer
+    slow: set[str] = field(default_factory=set)  # did not answer in time, so ask them last
 
     async def ask(
         self, answer: type[Answer], system: str, question: str, *, other: bool = False
@@ -105,7 +106,7 @@ class Models:
             self.used.append(saved["model"])
             return answer.model_validate(saved["answer"])
 
-        for provider in chain:
+        for provider in sorted(chain, key=lambda p: p.model in self.slow):
             for attempt in range(2):
                 if self.calls >= self.budget:
                     raise BudgetSpent
@@ -120,6 +121,8 @@ class Models:
                 except (httpx.HTTPError, ValidationError, KeyError, IndexError) as error:
                     # Only the kind of error: messages can contain log text.
                     log.warning("%s failed: %s", provider.model, type(error).__name__)
+                    if isinstance(error, httpx.TimeoutException):
+                        self.slow.add(provider.model)
                     break
                 else:
                     self.used.append(provider.model)

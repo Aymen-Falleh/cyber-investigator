@@ -122,3 +122,28 @@ def test_other_websites_cannot_use_the_app(client):
 def test_an_unknown_case_is_a_clear_404(client):
     reply = client.get("/api/cases/nope/events")
     assert reply.status_code == 404 and "no longer open" in reply.json()["detail"]
+
+
+def test_real_names_come_back_for_the_reader_only(client):
+    lines = "\n".join(
+        f"Dec 20 10:00:{n:02d} paris-web sshd[1]: Failed password for annabel from 203.0.113.9"
+        for n in range(12)
+    )
+    accepted = "\nDec 20 10:01:00 paris-web sshd[1]: Accepted password for annabel from 203.0.113.9"
+    case = send(client, (lines + accepted).encode()).json()["id"]
+    story = follow(client, case)
+    assert story[-1]["type"] == "finished"
+    text = json.dumps(story)
+    assert "paris-web" in text and "HOST-1" not in text
+
+
+def test_questions_wait_for_the_report_and_have_a_limit(client, monkeypatch):
+    case = send(client, LOG).json()["id"]
+    follow(client, case)
+    monkeypatch.setattr("cyberinv.main.MAX_QUESTIONS", 1)
+    first = client.post(f"/api/cases/{case}/questions", json={"text": "What happened?"})
+    assert first.json()[-1]["result"] == "no_model"  # no key is set in this test
+    assert (
+        client.post(f"/api/cases/{case}/questions", json={"text": "And then?"}).status_code == 429
+    )
+    assert follow(client, case)[-1]["type"] == "answered"  # a reload shows it again

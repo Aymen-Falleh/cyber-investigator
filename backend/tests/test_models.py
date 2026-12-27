@@ -93,3 +93,25 @@ def test_schema_suits_strict_mode():
     assert "title" in schema["properties"]  # a field called title is not a schema title
     point = schema["properties"]["points"]["items"]
     assert point["required"] == ["clue", "side"] and point["additionalProperties"] is False
+
+
+async def test_a_model_that_hangs_is_asked_last_from_then_on():
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.host)
+        if "google" in request.url.host:
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(200, json=groq_reply)
+
+    groq_reply = {"choices": [{"message": {"content": '{"word": "yes"}'}}]}
+
+    class Word(BaseModel):
+        word: str
+
+    chain = [Provider("gemini", "a", SecretStr("k")), Provider("groq", "b", SecretStr("k"))]
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    models = Models(chain, client)
+    await models.ask(Word, "s", "one")
+    await models.ask(Word, "s", "two")
+    assert [host.split(".")[-2] for host in asked] == ["googleapis", "groq", "groq"]
