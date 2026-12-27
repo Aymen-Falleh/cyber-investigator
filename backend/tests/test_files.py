@@ -12,7 +12,7 @@ from cyberinv.intake.files import BadLog, open_logs
 from cyberinv.intake.merge import Origins, read_logs
 from cyberinv.investigate.case import CaseBuilder
 
-# From the pyevtx-rs project, Apache License 2.0
+# From the pyevtx-rs project, MIT or Apache License 2.0
 SAMPLE = gzip.decompress((Path(__file__).parent / "data" / "security.evtx.gz").read_bytes())
 WEB = b"""203.0.113.9 - - [29/Jun/2016:15:24:30 +0000] "GET /a HTTP/1.1" 200 1 "-" "x"
 

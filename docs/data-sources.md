@@ -12,7 +12,7 @@
 | [MITRE D3FEND](https://d3fend.mitre.org) | Defences for steps ATT&CK has none for | [MIT](https://github.com/d3fend/d3fend-ontology/blob/develop/LICENSE.md), © The MITRE Corporation |
 | [COUN7ER by CISA](https://www.cisa.gov/eviction-strategies-tool) | 152 countermeasures with steps and risks, to remove an intruder | [MIT](https://github.com/cisagov/playbook-ng) |
 | [OWASP Cheat Sheets](https://cheatsheetseries.owasp.org) and [OWASP Path Traversal](https://owasp.org/www-community/attacks/Path_Traversal) | One quoted sentence and a link for each repair. The steps and code examples are our own | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| [evtx](https://github.com/omerbenamram/pyevtx-rs) | Reads Windows event files. One of its sample files is in our tests | MIT |
+| [evtx](https://github.com/omerbenamram/pyevtx-rs) | Reads Windows event files. One of its sample files is in our tests | MIT or Apache 2.0 |
 | [The lab](../lab/README.md) | The web shop sample case and the log in the tests | Our own, MIT |
 | Spectral, Schibsted Grotesk, Spline Sans Mono | Fonts | SIL Open Font License 1.1 |
 
