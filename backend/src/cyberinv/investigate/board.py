@@ -85,6 +85,16 @@ class Board:
         source = self.sources[proof]
         return self.facts[proof], f"{source.title} {source.quote}"
 
+    def show(self, proof: str) -> str:
+        """One proof as a reader needs to see it."""
+        if clue := self.case.clue(proof):
+            place = f" on {clue.host}" if clue.host else ""
+            return f"{proof} (log, {clue.count} times{place}): {clue.title}. {clue.sample}"
+        if exhibit := self.exhibits.get(proof):
+            return f"{proof} (program start in the log): {exhibit.name} {exhibit.command}"
+        source = self.sources[proof]
+        return f"{proof} (published source): {source.title}. {source.quote}"
+
     def exists(self, proof: str) -> bool:
         return bool(self.case.clue(proof) or proof in self.exhibits or proof in self.sources)
 

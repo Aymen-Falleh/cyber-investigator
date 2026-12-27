@@ -6,7 +6,7 @@ when something really happened, so the animation can never show made-up progress
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 Stage = Literal["clues", "theories", "checks", "challenge", "report"]
 Answer = Literal["yes", "probably", "no-sign", "not-enough"]
@@ -79,10 +79,12 @@ class TheoryJudged(BaseModel):
 
 
 class Claim(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     type: Literal["claim"] = "claim"
     section: Section
     text: str
-    proof: list[str]  # clue, process or source ids; never empty
+    proof: tuple[str, ...]  # clue, process or source ids; never empty
     priority: Priority | None = None
 
 

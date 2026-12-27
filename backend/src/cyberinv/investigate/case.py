@@ -71,8 +71,12 @@ class Case:
         return list(dict.fromkeys(c.weakness for c in serious))
 
 
-def _sample(event: Event) -> str:
+def sample_of(event: Event) -> str:
     fields = event.fields
+    if fields.get("SourceImage") and fields.get("TargetImage"):
+        return f"{fields['SourceImage']} reached into {fields['TargetImage']}"
+    if fields.get("TargetObject") and fields.get("Details"):
+        return f"{fields['TargetObject']} = {fields['Details']}"
     for name in ("CommandLine", "ScriptBlockText", "TargetFilename", "TargetObject", "message"):
         if fields.get(name):
             return str(fields[name])
@@ -145,7 +149,7 @@ class CaseBuilder:
                 weight=weight,
                 lines=[event.line],
                 count=1,
-                sample=_sample(event),
+                sample=sample_of(event),
                 techniques=rule.techniques,
                 host=event.host,
                 first=event.time,
@@ -170,7 +174,7 @@ class CaseBuilder:
             weight="strong" if finding.outcome == "possible" else "weak",
             lines=finding.lines,
             count=finding.count,
-            sample=_sample(event) if event else "",
+            sample=sample_of(event) if event else "",
             techniques=finding.techniques,
             weakness=finding.cwe,
             host=event.host if event else "",

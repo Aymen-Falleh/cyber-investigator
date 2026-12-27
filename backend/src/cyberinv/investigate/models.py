@@ -93,15 +93,19 @@ class Models:
     calls: int = 0
     used: list[str] = field(default_factory=list)  # which model gave each answer
 
-    async def ask(self, answer: type[Answer], system: str, question: str) -> Answer:
+    async def ask(
+        self, answer: type[Answer], system: str, question: str, *, other: bool = False
+    ) -> Answer:
+        """`other` starts with the last provider, so a different model can check the first."""
         schema = strict_schema(answer)
-        stored = self._stored(system, question, schema)
+        chain = list(reversed(self.chain)) if other else list(self.chain)
+        stored = self._stored(chain, system, question, schema)
         if stored and stored.exists():
             saved = json.loads(stored.read_text(encoding="utf-8"))
             self.used.append(saved["model"])
             return answer.model_validate(saved["answer"])
 
-        for provider in self.chain:
+        for provider in chain:
             for attempt in range(2):
                 if self.calls >= self.budget:
                     raise BudgetSpent
@@ -126,10 +130,12 @@ class Models:
                     return result
         raise ModelsUnavailable
 
-    def _stored(self, system: str, question: str, schema: dict[str, Any]) -> Path | None:
+    def _stored(
+        self, chain: list[Provider], system: str, question: str, schema: dict[str, Any]
+    ) -> Path | None:
         if self.cache is None:
             return None
-        text = json.dumps([[p.model for p in self.chain], system, question, schema])
+        text = json.dumps([[p.model for p in chain], system, question, schema])
         return self.cache / f"{hashlib.sha256(text.encode()).hexdigest()}.json"
 
     async def _send(

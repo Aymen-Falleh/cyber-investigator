@@ -1,6 +1,6 @@
 from cyberinv.detect.sigma import SigmaDetector, own_rules
 from cyberinv.intake.events import read_events
-from cyberinv.investigate.case import CaseBuilder
+from cyberinv.investigate.case import CaseBuilder, sample_of
 
 
 def web(path: str, status: int, second: int = 0, ip: str = "203.0.113.9", method="GET") -> str:
@@ -69,3 +69,10 @@ def test_windows_rules_and_web_checks_share_one_numbering():
     case = build([process, web("/a?x=../../../etc/passwd", 200)], SigmaDetector(own_rules()))
     assert [c.id for c in case.clues] == ["E1", "E2"]
     assert case.clues[0].process and case.families
+
+
+def test_samples_read_like_sentences_not_raw_records():
+    opened = read_events(['{"EventID":10,"SourceImage":"a.exe","TargetImage":"lsass.exe"}'])
+    setting = read_events(['{"EventID":13,"TargetObject":"HKLM\\\\X","Details":"DWORD (1)"}'])
+    assert sample_of(next(opened)) == "a.exe reached into lsass.exe"
+    assert sample_of(next(setting)) == "HKLM\\X = DWORD (1)"

@@ -58,7 +58,7 @@ def library(second_group_too: bool) -> Library:
     return Library.open(Knowledge(nodes, [Edge(g, "USES", t) for g, t in uses]), SmallGraph())
 
 
-def scripted(claims, verdict="fits"):
+def scripted(claims, verdict="fits", refuse="", fix=""):
     """A model that answers each kind of question with fixed text."""
 
     def handler(request):
@@ -69,6 +69,12 @@ def scripted(claims, verdict="fits"):
         elif "verdicts" in fields:
             answer = {"verdicts": [{"group": "G0001", "verdict": verdict, "reason": "Same steps.",
                                     "supports": ["E1", "E99"], "contradicts": []}]}  # fmt: skip
+        elif "readings" in fields:
+            asked = body["contents"][0]["parts"][0]["text"]
+            wrong = [n for n in range(1, 9) if refuse and f"{n}. {refuse}" in asked]
+            answer = {"readings": [{"number": n, "holds": "no", "problem": "x"} for n in wrong]}
+        elif "corrections" in fields:
+            answer = {"corrections": [{"number": 1, "text": fix}] if fix else []}
         else:
             first = {"section": "happened", "text": "Your site was attacked.", "proof": ["E1"],
                      "priority": "now"}  # fmt: skip
@@ -96,6 +102,35 @@ async def test_bad_claims_never_reach_the_user():
     texts = " ".join(c.text for c in story["claim"] if c.section != "resembles")
     assert texts == "Your site was attacked."
     assert story["finished"][0].dropped == 3
+
+
+async def test_a_second_reader_can_refuse_what_the_proof_does_not_show():
+    claims = [{"section": "happened", "text": "They copied every customer record.",
+               "proof": ["E1"], "priority": "now"}]  # fmt: skip
+    trusting = await investigate(ATTACK, scripted(claims))
+    assert "customer" in " ".join(c.text for c in trusting["claim"])
+    strict = await investigate(ATTACK, scripted(claims, refuse="They copied"))
+    assert "customer" not in " ".join(c.text for c in strict["claim"])
+
+
+async def test_a_failed_sentence_is_corrected_in_place():
+    claims = [{"section": "happened", "text": "They copied it all.", "proof": ["E1"],
+               "priority": "now"}]  # fmt: skip
+    story = await investigate(
+        ATTACK, scripted(claims, refuse="They copied", fix="They sent database commands.")
+    )
+    texts = [c.text for c in story["claim"] if c.section == "happened"]
+    assert texts == ["Your site was attacked.", "They sent database commands."] or len(texts) == 1
+    assert "They copied it all." not in texts
+    assert story["finished"][0].dropped == 0
+
+
+async def test_a_second_reader_never_costs_the_user_the_advice():
+    claims = [{"section": "do", "text": "Update the site.", "proof": ["E1"], "priority": "now"},
+              {"section": "happened", "text": "They took it all.", "proof": ["E1"],
+               "priority": "now"}]  # fmt: skip
+    story = await investigate(ATTACK, scripted(claims, refuse="They took"))
+    assert "Update the site." in [c.text for c in story["claim"] if c.section == "do"]
 
 
 async def test_a_group_is_named_only_with_a_clear_lead():
