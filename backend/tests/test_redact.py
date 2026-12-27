@@ -91,3 +91,15 @@ def test_names_after_written_out_tabs_are_hidden():
     out = r.text(raw).lower()
     for private in ("1830255721", r"\tann", "corp", "nashua", "fe80", "abc123"):
         assert private not in out, private
+
+
+def test_groups_of_windows_itself_are_not_people():
+    r = Redactor()
+    r.learn(Event(1, "windows", fields={"TargetUserName": "None", "TargetDomainName": "PC1"}))
+    r.learn(Event(2, "windows", fields={"TargetUserName": "Users", "TargetDomainName": "Builtin"}))
+    r.learn(Event(3, "windows", user=r"Window Manager\DWM-1"))
+    r.learn(Event(4, "windows", user=r"-\ann"))
+    kept = r"Protection = None, C:\Users\Public, DWM-1 - ok"
+    assert r.text(kept) == kept
+    assert r.text("ann") == "USER-1"
+    assert r.text(r"(C:\Users\ann), /home/ann;") == r"(C:\Users\USER-1), /home/USER-1;"

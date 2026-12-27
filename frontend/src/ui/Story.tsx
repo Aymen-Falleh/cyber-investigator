@@ -78,11 +78,13 @@ export function Story({ tale }: { tale: Tale }) {
 export function Controls({
   tale,
   voice,
+  map,
   onFile,
   onLeave,
 }: {
   tale: Tale;
   voice: { on: boolean; change: () => void } | null;
+  map: boolean; // there is a map to look around in
   onFile: () => void;
   onLeave: () => void;
 }) {
@@ -115,9 +117,11 @@ export function Controls({
           Voice
         </button>
       )}
-      <button type="button" className="plain" aria-pressed={exploring} onClick={() => explore(!exploring)}>
-        Look around
-      </button>
+      {map && (
+        <button type="button" className="plain" aria-pressed={exploring} onClick={() => explore(!exploring)}>
+          Look around
+        </button>
+      )}
       {tale.finished ? (
         <button type="button" className="main" onClick={onFile}>
           Case file

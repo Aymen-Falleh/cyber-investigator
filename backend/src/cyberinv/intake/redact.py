@@ -18,7 +18,7 @@ _IPV6 = re.compile(
 )
 _SID = re.compile(r"S-1-5-21(?:-\d+){3,4}\b")  # a Windows account number
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_HOME = re.compile(r"(?i)((?:[A-Z]:\\+Users\\+|/home/|/Users/))([^\\/\s\"']+)")
+_HOME = re.compile(r"(?i)((?:[A-Z]:\\+Users\\+|/home/|/Users/))([^\\/\s\"',;:|<>()]+)")
 
 
 def _secret(pattern: str) -> re.Pattern[str]:
@@ -61,9 +61,22 @@ _INTERNAL = [
 _PUBLIC_NAMES = {
     "", "-", "system", "root", "administrator", "admin", "guest", "public", "default", "nobody",
     "www-data", "local service", "network service", "localhost", "all users",
+    # Accounts and groups that Windows creates itself. "Users" and "None" are also plain words.
+    "users", "none", "everyone", "administrators", "guests", "power users", "backup operators",
+    "anonymous logon", "defaultaccount", "defaultuser0", "wdagutilityaccount", "homeusers",
+    "homegroupuser$", "replicator", "event log readers", "iis_iusrs",
 }  # fmt: skip
+_WINDOWS_OWN = re.compile(r"(?i)(?:DWM|UMFD)-\d+")  # one for each screen
 _NAMES = ("USER", "HOST", "DOMAIN")
-_PUBLIC_DOMAINS = {"", "nt authority", "window manager", "font driver host", "builtin", "workgroup"}
+_PUBLIC_DOMAINS = {
+    "",
+    "-",
+    "nt authority",
+    "window manager",
+    "font driver host",
+    "builtin",
+    "workgroup",
+}
 
 
 class Redactor:
@@ -97,7 +110,8 @@ class Redactor:
                 self._person(name, str(event.fields.get(f"{role}DomainName") or ""))
 
     def _person(self, user: str, domain: str) -> None:
-        if user.lower() not in _PUBLIC_NAMES and not user.endswith("$"):
+        own = user.lower() in _PUBLIC_NAMES or _WINDOWS_OWN.fullmatch(user)
+        if not own and not user.endswith("$") and domain.lower() != "builtin":
             self._alias("USER", user)
         # A local account carries the name of its computer instead of a domain.
         if domain.lower() not in _PUBLIC_DOMAINS and ("HOST", domain.lower()) not in self._aliases:

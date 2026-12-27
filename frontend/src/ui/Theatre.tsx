@@ -130,6 +130,7 @@ export function Theatre() {
           {tale && (
             <Controls
               tale={tale}
+              map={!flat}
               onFile={() => setReading(true)}
               onLeave={leave}
               voice={file?.recording ? { on: voice, change: changeVoice } : null}

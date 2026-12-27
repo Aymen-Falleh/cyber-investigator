@@ -94,6 +94,11 @@ class Board:
     def exists(self, proof: str) -> bool:
         return bool(self.case.clue(proof) or proof in self.exhibits or proof in self.sources)
 
+    @staticmethod
+    def speaks_out_of_turn(text: str) -> bool:
+        """Links and blame are never the model's to write, also outside of claims."""
+        return bool(LINK.search(text) or BLAME.search(text))
+
     def problem(self, claim: Claim) -> str | None:
         """Why this claim must not be shown, or None when it holds."""
         if not claim.proof:
