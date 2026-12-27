@@ -9,7 +9,7 @@
 **What sets it apart.** Every line of the story opens the exact log line or source behind it. The path through the graph is the explanation, not decoration.
 
 **Principles**
-1. No claim without proof on screen.
+1. No claim about the case without proof on screen.
 2. "Resembles", never "it was them". "Not enough evidence" is a valid answer.
 3. Plain words first, technical detail one step away.
 4. Motion shows something that happened. Nothing moves just to look busy.

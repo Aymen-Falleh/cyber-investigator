@@ -25,6 +25,7 @@ export function Line({ claim, tale, done, onDone }: { claim: Claim; tale: Tale; 
             {label}
           </button>
         ))}
+        {claim.section === "general" && !claim.proof.length && <span>General knowledge, without a source here</span>}
       </p>
       {open && (
         <div className="exhibit">

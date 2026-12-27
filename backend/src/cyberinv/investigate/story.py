@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 Stage = Literal["clues", "theories", "checks", "challenge", "report"]
 Answer = Literal["yes", "probably", "no-sign", "not-enough"]
-Section = Literal["happened", "resembles", "next", "do"]
+Section = Literal["happened", "resembles", "next", "do", "general"]
 Priority = Literal["now", "soon", "later"]
 
 
@@ -158,7 +158,7 @@ class Claim(BaseModel):
     type: Literal["claim"] = "claim"
     section: Section
     text: str
-    proof: tuple[str, ...]  # clue, process or source ids; never empty
+    proof: tuple[str, ...]  # clue, process or source ids; empty only in the section "general"
     priority: Priority | None = None
 
 

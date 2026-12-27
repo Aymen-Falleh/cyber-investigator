@@ -96,7 +96,7 @@ export type Repair = {
 };
 export type Claim = {
   type: "claim";
-  section: "happened" | "resembles" | "next" | "do";
+  section: "happened" | "resembles" | "next" | "do" | "general";
   text: string;
   proof: string[];
   priority: "now" | "soon" | "later" | null;

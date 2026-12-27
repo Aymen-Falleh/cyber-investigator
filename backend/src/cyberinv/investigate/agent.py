@@ -514,7 +514,7 @@ class Investigator:
         if not fixable:
             return {}
         listed = "\n\n".join(
-            f"{n}. {claim.text}\nProblem: {why}\n" + self._proof_text(claim)
+            f"{n}. {claim.text}\nProblem: {why}\n" + self.proof_text(claim)
             for n, (claim, why) in enumerate(fixable, start=1)
         )
         try:
@@ -546,7 +546,7 @@ class Investigator:
         good, _ = await self.examine(list(rewritten.values()), asked)
         return {old: new for old, new in rewritten.items() if new in good}
 
-    def _proof_text(self, claim: Claim) -> str:
+    def proof_text(self, claim: Claim) -> str:
         return "\n".join(
             brief(self.board.show(p), 640 if p.startswith("S") else 260) for p in claim.proof[:5]
         )
@@ -569,7 +569,7 @@ class Investigator:
         if self.models is None or not facts:
             return kept, problems
         listed = "\n\n".join(
-            f"{n}. {c.text}\n{self._proof_text(c)}" for n, c in enumerate(facts, start=1)
+            f"{n}. {c.text}\n{self.proof_text(c)}" for n, c in enumerate(facts, start=1)
         )
         try:
             # A report that nobody checked is worse than one that comes a minute later.

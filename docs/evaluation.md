@@ -102,6 +102,13 @@ The 95% intervals of the last row are 0.713 to 0.766 and 0.461 to 0.610. For ord
 - Searching report sentences by keywords alone gets 0.750 on the first test. Vectors help mostly on
   text by other authors.
 
+## Against a model that gets the raw log
+
+`evals/raw_log.py` gives a model the whole log of the web lab, without any of our rules, and counts
+the steps it finds and the lines it blames wrongly. The app finds 7 of 7 and blames no wrong line,
+but its rules were written with this log. **The model's side is not measured yet.** A recording such
+as APT29 day 1 (196,081 events, 385 MB) does not fit into a model at all.
+
 ## Answering questions
 
 `evals/answers.py` asks three systems the same questions about the web lab and about security in
@@ -136,13 +143,14 @@ search: what the question names, what it means, and the links to repairs and def
 
 This time five of the seven wrong answers were empty, and our own check was the cause. The
 second model sometimes returned nothing, which counted as "not proven", and it refused general
-knowledge that was not word for word in its source. Both are changed. **The effect is not measured
+knowledge that was not word for word in its source. Both are changed, and so is the rule behind them. **The effect is not measured
 yet:** the 30 questions for it, in `evals/questions-new.json`, were written before the app saw them.
 
 **What this means today**
 - For a general question, a model alone is right more often. What it lacks is proof: most of its
   factual answers came without a working source.
-- The app shows nothing that it cannot trace to a source, and pays for that with more "cannot tell".
+- The app deleted every sentence without a stored source. That rule cost more than it gave, so it
+  is gone for general knowledge: see [decision 11](decisions/0011-general-knowledge.md).
 - The numbers are small, one question is 2.5 or 5 points, and the marks come from a model that had also
   checked some sentences of the app.
 
