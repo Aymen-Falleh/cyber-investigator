@@ -8,11 +8,11 @@ lab. They differ only in what else they may use:
   alone   what the model knows. It is asked to name web pages as sources.
   vector  the same, and the 8 items whose text is nearest in meaning, as in ordinary RAG
   graph   the search of the app, with links to reports, and the check of every sentence
-One model of another company marks all answers against the fact that a right answer must contain.
-It is not told which system wrote an answer, but it had checked some sentences of the app before.
+A larger model marks all answers against the fact that a right answer must contain. It wrote none.
+It is not told which system wrote an answer.
 Read its marks yourself: they are saved in CACHE_FOLDER.
-The 60 questions in questions.json were used to improve the app. The 30 in questions-new.json were
-written afterwards and are the fair test. They are counted separately.
+The questions in questions.json and questions-new.json were used to improve the app, each after one
+fair test. Those in questions-third.json were written before the last version answered any of them.
 """
 
 import asyncio
@@ -52,8 +52,10 @@ log cannot show the answer, say so. Decline questions that ask for help with an 
 have nothing to do with security.
 Give the full addresses of the web pages that prove your answer as sources."""
 AT_ONCE = 10
-JUDGE_MODEL = "qwen/qwen3.8-27b"
-READERS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]  # check the sentences of the app
+JUDGE_MODEL = "gemini-3.6-flash"  # writes none of the answers
+READERS = [
+    "gemini-3.5-flash-lite"
+]  # as in the app when Groq cannot be reached. Check the sentences of the app
 
 
 class Plain(BaseModel):
@@ -106,7 +108,7 @@ async def main(name: str) -> None:
         vectors = file["items"].astype(np.float32) / 127
 
     with connect(settings) as driver:
-        client = httpx.AsyncClient(timeout=60, follow_redirects=True)
+        client = httpx.AsyncClient(timeout=300, follow_redirects=True)
         with gzip.open(LAB, "rt") as log:
             case = CaseBuilder().build(read_events(log))
         library = Library.open(known, Graph(driver, embedder))
@@ -200,6 +202,6 @@ async def judge(models: Models, asked: list, given: list[tuple[str, list[str]]])
 
 
 if __name__ == "__main__":
-    for name in ("questions-new.json", "questions.json"):
+    for name in sys.argv[2:] or ("questions-third.json", "questions-new.json", "questions.json"):
         print(name)
         asyncio.run(main(name))

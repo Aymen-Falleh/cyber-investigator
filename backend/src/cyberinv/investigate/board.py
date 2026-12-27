@@ -44,6 +44,12 @@ BLAME = re.compile(
 )
 
 
+# "The attack" with nothing after it can only be read as the one on the reader's system.
+OUR_CASE = (
+    r"\b(?:you|your|this (?:attack|case)|the (?:attack|break-in|intrusion|intruder) (?:was|is))\b"
+)
+
+
 @dataclass(slots=True)
 class Board:
     case: Case
@@ -135,7 +141,7 @@ class Board:
         """Why a general statement must not be shown, whether it is true or not."""
         if LINK.search(text):
             return "contains a link"
-        if BLAME.search(text) and re.search(r"\b(?:you|your|this attack|this case)\b", text, re.I):
+        if BLAME.search(text) and re.search(OUR_CASE, text, re.I):
             return "names a culprit"
         if RUNS.search(text):
             return "tells to run something"

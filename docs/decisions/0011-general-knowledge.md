@@ -11,7 +11,7 @@
 | Second model checks | That the proof shows it | That it is correct, and not about this case |
 | Without proof | Never shown | Shown, marked "without a source here" |
 
-A source is only shown when the second model confirms that it says the same.
+**Answer first, search after.** For a general question the model does not see the log or our pages before it answers. When it did, it repeated whatever had been found, also when that did not fit. A source is added afterwards, when the second model confirms that one of the pages says the same.
 
 **What stays.** The report itself, everything about the case, no links or commands written by a model, and nobody is named as the culprit.
 

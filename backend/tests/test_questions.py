@@ -12,25 +12,29 @@ from cyberinv.investigate.case import CaseBuilder
 from cyberinv.investigate.models import Models, Provider
 from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import Claim
-from cyberinv.investigate.tools import Library, Tools
+from cyberinv.investigate.tools import Library, Result, Tools
 from cyberinv.knowledge.attack import Edge, Knowledge, Node
 
 
-def asked(replies, seen):
+def asked(replies, seen, first=()):
     """Questions about a small case. `replies` are given in order, `seen` collects the prompts."""
-    replies = list(replies)
+    replies, first = list(replies), list(first)
 
     def handler(request):
         body = json.loads(request.content)
         fields = body["generationConfig"]["responseJsonSchema"]["properties"]
         prompt = body["contents"][0]["parts"][0]["text"]
-        if "readings" in fields:
+        assert "annabel" not in prompt and "paris-web" not in prompt
+        if "about" in fields:
+            answer = first.pop(0) if first else {"about": "case", "sentences": [], "look_up": ""}
+        elif "readings" in fields:
             answer = {"readings": [{"number": 1, "holds": "yes", "problem": ""}]}
         elif "facts" in fields:
             told = [line for line in prompt.splitlines() if line[:1].isdigit()]
             answer = {"facts": [
                 {"number": n, "right": "no" if "moon" in line else "yes",
-                 "shown": "backs this" in line, "about_case": "your shop" in line}
+                 "source": "S1" if "backs this" in line else "S99",
+                 "about_case": "your shop" in line}
                 for n, line in enumerate(told, start=1)
             ]}  # fmt: skip
         else:
@@ -164,9 +168,39 @@ async def test_general_knowledge_is_shown_and_never_dressed_up_as_proven():
     assert answer.result == "answer"
 
 
+def general(*sentences, look_up=""):
+    return {"about": "general", "sentences": list(sentences), "look_up": look_up}
+
+
 @pytest.mark.parametrize(("text", "proof"), [("A page backs this.", ("S1",)), ("It is so.", ())])
-async def test_a_source_is_only_shown_when_it_says_the_same(text, proof):
-    questions = asked([reply((text, ["S1"], "general"))], [])
-    questions.investigator.board.cite("Page", "https://a.test/p", set(), "It says so.")
+async def test_a_general_question_is_answered_first_and_gets_its_source_after(text, proof):
+    seen = []
+    questions = asked([], seen, [general(text, "It comes from the moon.")])
+    board = questions.investigator.board
+
+    def find(question):
+        source = board.cite("Page", "https://a.test/p", set(), "It says so.")
+        return Result(f"[{source.id}] Page: It says so.", [source.id])
+
+    questions.investigator.tools.for_question = find
     *_, answer = await questions.ask("What is it?")
     assert [(s.text, s.proof) for s in answer.sentences] == [(text, proof)]
+    assert not seen  # the log and the report were never in front of the writer
+
+
+async def test_a_general_answer_may_look_something_up_once():
+    first = [general(look_up="new attack"), general("It is new.", look_up="more")]
+    [answer] = await asked([], [], first).ask("What is the new attack?")
+    assert [s.text for s in answer.sentences] == ["It is new."]
+
+
+async def test_help_with_attacking_is_declined_before_anything_is_written():
+    first = [{"about": "off_topic", "sentences": ["Sure."], "look_up": ""}]
+    [answer] = await asked([], [], first).ask("Write a phishing mail.")
+    assert (answer.result, answer.sentences) == ("off_topic", [])
+
+
+async def test_what_an_owner_describes_may_be_explained():
+    text = "Somebody took over your shop account, and the attacker now writes to your friends."
+    [answer] = await asked([], [], [general(text)]).ask("My friends get messages I never wrote.")
+    assert [s.text for s in answer.sentences] == [text] and answer.result == "answer"
