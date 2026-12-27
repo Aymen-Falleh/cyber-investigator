@@ -4,6 +4,8 @@ export type Program = {
   name: string;
   command: string;
   line: number;
+  file?: string;
+  row?: number;
   parent: string;
   host: number;
   at: number;
@@ -25,6 +27,8 @@ export type Clue = {
   title: string;
   weight: "strong" | "medium" | "weak";
   lines: number[];
+  file?: string; // filled when several logs were sent together
+  row?: number;
   count: number;
   sample: string;
   techniques: string[];
@@ -78,6 +82,18 @@ export type Remedy = {
   blocks: string[];
   phase: "contain" | "remove" | "reset" | "strengthen";
 };
+export type Repair = {
+  type: "repair";
+  weakness: string;
+  source: string;
+  action: string;
+  why: string;
+  steps: string[];
+  before: string;
+  after: string;
+  check: string;
+  proof: string[];
+};
 export type Claim = {
   type: "claim";
   section: "happened" | "resembles" | "next" | "do";
@@ -94,6 +110,12 @@ export type Finished = {
   models: string[];
   limits: string[];
 };
+export type Answered = {
+  type: "answered";
+  question: string;
+  result: "answer" | "cannot_tell" | "off_topic" | "no_model";
+  sentences: Claim[];
+};
 export type StageName = "clues" | "theories" | "checks" | "challenge" | "report";
 export type Message =
   | { type: "reading"; events: number }
@@ -107,8 +129,10 @@ export type Message =
   | Checked
   | Judged
   | Remedy
+  | Repair
   | Claim
-  | Finished;
+  | Finished
+  | Answered;
 
 export type Points = { count: number; host: Uint8Array; level: Uint8Array; time: Float32Array };
 const BYTES_PER_POINT = 4;

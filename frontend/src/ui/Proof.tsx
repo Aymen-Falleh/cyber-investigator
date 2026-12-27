@@ -1,13 +1,19 @@
 import type { Clue, Program, Source } from "@/story/messages";
-import { displayName, readable, seenAs } from "@/story/names";
+import { computer, displayName, readable, seenAs } from "@/story/names";
 import type { Tale } from "@/story/tale";
 
 const time = (iso: string) => new Date(iso).toISOString().slice(11, 19);
+type Place = { file?: string; row?: number };
+/** Several logs are read as one, so a line is given with its own file. */
+const place = ({ file, row }: Place, line: number) =>
+  file ? `line ${(row ?? line).toLocaleString("en")} of ${file}` : `line ${line.toLocaleString("en")} of the log`;
 const Outside = ({ href, children }: { href: string; children: React.ReactNode }) => (
   <a href={href} target="_blank" rel="noreferrer">
     {children}
   </a>
 );
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function ProgramProof({ program, tale }: { program: Program; tale: Tale }) {
   const { start, end, hosts } = tale.scene;
@@ -18,9 +24,9 @@ function ProgramProof({ program, tale }: { program: Program; tale: Tale }) {
     <>
       <h3>{displayName(program.name)}</h3>
       <p className="where">
-        Program start, line {program.line.toLocaleString("en")} of the log
+        Program start, {place(program, program.line)}
         {at !== null && `, ${time(new Date(at).toISOString())} UTC`}
-        {hosts.length > 1 && `, computer ${program.host + 1}`}
+        {hosts.length > 1 && `, ${computer(tale.scene, program.host)}`}
       </p>
       {looked && (
         <p className="seen">
@@ -46,15 +52,15 @@ const Methods = ({ clue }: { clue: Clue }) =>
   ));
 
 function ClueProof({ clue, tale }: { clue: Clue; tale: Tale }) {
-  const place = tale.scene.hosts.length > 1 ? tale.scene.hosts.indexOf(clue.host) : -1;
+  const host = tale.scene.hosts.length > 1 ? tale.scene.hosts.indexOf(clue.host) : -1;
   return (
     <>
       <h3>{clue.title}</h3>
       <p className="where">
-        Line {clue.lines[0].toLocaleString("en")} of the log
+        {capital(place(clue, clue.lines[0]))}
         {clue.count > 1 && `, seen ${clue.count.toLocaleString("en")} times`}
         {clue.at && `, first at ${time(clue.at)} UTC`}
-        {place >= 0 && `, computer ${place + 1}`}
+        {host >= 0 && `, ${computer(tale.scene, host)}`}
       </p>
       <code>{displayName(clue.sample)}</code>
       <p className="alert why">
@@ -95,6 +101,7 @@ export const distinct = (ids: string[], tale: Tale): string[] =>
 /** A few words that say what is behind a proof id. */
 export function nameOf(id: string, tale: Tale): string {
   const clue = tale.clues.get(id);
+  if (clue?.file) return `${clue.file}, line ${(clue.row ?? 0).toLocaleString("en")}`;
   if (clue) return `Line ${clue.lines[0].toLocaleString("en")}`;
   return displayName(tale.programs.get(id)?.name ?? tale.sources.get(id)?.publisher ?? id);
 }

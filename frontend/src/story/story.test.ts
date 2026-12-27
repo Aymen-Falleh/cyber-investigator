@@ -25,6 +25,22 @@ const finished = (answer: "yes" | "no-sign"): Message => ({
   type: "finished", answer, summary: "Sum.", unknown: [], dropped: 0, models: [], limits: [],
 });
 
+describe("the recorded web shop", () => {
+  const shop: Message[] = JSON.parse(readFileSync("public/cases/shop.json", "utf8"));
+  const told = buildTale(shop)!;
+  it("names no computer, person or address from the real log", () => {
+    expect(JSON.stringify(shop)).not.toMatch(/172\.31\.|proxy-1|shop-1|maria/i);
+  });
+  it("has a repair for each of the five weaknesses, with its page", () => {
+    expect(told.repairs.map((r) => r.weakness).sort()).toEqual(["CWE-22", "CWE-307", "CWE-639", "CWE-78", "CWE-89"]);
+    expect(told.repairs.every((r) => told.sources.has(r.source))).toBe(true);
+  });
+  it("says probably, because a web log cannot prove more", () => {
+    expect(told.finished?.answer).toBe("probably");
+    expect(told.answers.length).toBeGreaterThan(0);
+  });
+});
+
 describe("the recorded case", () => {
   it("has one light for every event in the log", () => {
     expect(points.count).toBe(tale.scene.events);

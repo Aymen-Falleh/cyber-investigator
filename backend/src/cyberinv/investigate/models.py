@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -92,20 +93,25 @@ class Models:
     budget: int = 16
     calls: int = 0
     used: list[str] = field(default_factory=list)  # which model gave each answer
+    patience: float = LONGEST_WAIT
+    resting: dict[str, float] = field(default_factory=dict)  # model -> when it may be asked again
+    slow: set[str] = field(default_factory=set)  # did not answer in time, so ask them last
 
     async def ask(
         self, answer: type[Answer], system: str, question: str, *, other: bool = False
     ) -> Answer:
-        """`other` starts with the last provider, so a different model can check the first."""
+        """`other` starts with another company's model, so that it can check the first one."""
         schema = strict_schema(answer)
-        chain = list(reversed(self.chain)) if other else list(self.chain)
+        chain = _others_first(self.chain) if other else list(self.chain)
         stored = self._stored(chain, system, question, schema)
         if stored and stored.exists():
             saved = json.loads(stored.read_text(encoding="utf-8"))
             self.used.append(saved["model"])
             return answer.model_validate(saved["answer"])
 
-        for provider in chain:
+        for provider in sorted(chain, key=lambda p: p.model in self.slow):
+            if self.resting.get(provider.model, 0) > time.monotonic():
+                continue
             for attempt in range(2):
                 if self.calls >= self.budget:
                     raise BudgetSpent
@@ -114,12 +120,15 @@ class Models:
                     text = await self._send(provider, system, question, schema)
                     result = answer.model_validate_json(text)
                 except _Busy as busy:
-                    if attempt or busy.wait > LONGEST_WAIT:
+                    if attempt or busy.wait > self.patience:
+                        self.resting[provider.model] = time.monotonic() + busy.wait
                         break
                     await asyncio.sleep(busy.wait)
                 except (httpx.HTTPError, ValidationError, KeyError, IndexError) as error:
                     # Only the kind of error: messages can contain log text.
                     log.warning("%s failed: %s", provider.model, type(error).__name__)
+                    if isinstance(error, httpx.TimeoutException):
+                        self.slow.add(provider.model)
                     break
                 else:
                     self.used.append(provider.model)
@@ -178,6 +187,13 @@ class Models:
             parts = data["candidates"][0]["content"]["parts"]
             return "".join(part.get("text", "") for part in parts if not part.get("thought"))
         return str(data["choices"][0]["message"]["content"])
+
+
+def _others_first(chain: Sequence[Provider]) -> list[Provider]:
+    """The model that wrote a sentence comes last when somebody has to check it."""
+    writer = chain[0].kind if chain else ""
+    family = [p for p in chain if p.kind == writer]
+    return [p for p in chain if p.kind != writer] + family[::-1]
 
 
 def _wait(reply: httpx.Response) -> float:

@@ -1,0 +1,111 @@
+"""Answer the reader's own questions about a finished case.
+
+The rules are those of the report: every sentence names its proof, code checks the proof, and a
+second model reads each sentence about the log next to it. A sentence that fails is left out. An
+honest "I cannot tell" is a good answer.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from cyberinv.investigate.agent import RULES, Investigator
+from cyberinv.investigate.models import ModelsUnavailable
+from cyberinv.investigate.story import Answered, Claim, Message, Repair
+from cyberinv.investigate.tools import brief
+
+MAX_QUESTIONS = 12  # per case, so one reader cannot use up the free quota
+CALLS_EACH = 5
+MAX_WORDS = 400
+
+GUIDE = f"""{RULES}
+
+The report is finished. Now answer one question from the person whose system this is.
+- Answer in the language of the question, in plain words, with 1 to 5 short sentences.
+- Say the answer first, starting with yes or no when that is the question.
+  Then the reason, then what to do, if that helps.
+- A sentence about this case needs the ids of clues or programs. General advice needs S ids.
+- If the log cannot show the answer, set cannot_tell and use the sentences to say what it does show.
+- If a fact is missing here, fill look_up with general words, never with names from the log.
+- Do not help to attack or hack back. Say that the police or CISA can help instead.
+- A question that has nothing to do with this case or with security: set off_topic."""
+
+
+class Sentence(BaseModel):
+    text: str
+    proof: list[str] = Field(description="Ids that prove exactly this sentence")
+
+
+class Reply(BaseModel):
+    result: Literal["answer", "cannot_tell", "off_topic"]
+    sentences: list[Sentence]
+    look_up: str = Field(description="Words to search for when a fact is missing, or empty")
+
+
+class Questions:
+    def __init__(self, investigator: Investigator, story: list[Message]) -> None:
+        self.investigator = investigator
+        self.asked = 0
+        self._report = "\n".join(
+            f"- {m.text} [{', '.join(m.proof)}]" for m in story if isinstance(m, Claim)
+        )
+        self._repairs = "\n".join(
+            f"- {m.action} {' '.join(m.steps)} Instead of: {m.before} write: {m.after} "
+            f"To check: {m.check} [{m.source}]"
+            for m in story
+            if isinstance(m, Repair)
+        )
+        self._before: list[str] = []
+
+    async def ask(self, question: str) -> list[Message]:
+        """New messages for the page: the sources first, then the answer that uses them."""
+        self.asked += 1
+        who, board = self.investigator, self.investigator.board
+        if who.models:
+            who.models.budget = who.models.calls + CALLS_EACH
+            who.models.patience = 3.0  # someone is waiting for this answer
+        asked = brief(board.case.redactor.text(question), MAX_WORDS)
+        found = who.tools.search_knowledge(asked).found
+        try:
+            reply = await self._reply(asked, found)
+            if reply.look_up.strip() and reply.result != "off_topic":
+                more = [who.tools.search_knowledge(brief(reply.look_up, 80)).found]
+                if who.tools.web:
+                    who.tools.web.left = max(who.tools.web.left, 1)
+                    more.append((await who.tools.search_web(brief(reply.look_up, 80))).found)
+                reply = await self._reply(asked, "\n".join([found, *more]))
+        except ModelsUnavailable:
+            return [Answered(question=asked, result="no_model", sentences=[])]
+        if reply.result == "off_topic":
+            return [Answered(question=asked, result="off_topic", sentences=[])]
+
+        claims = [self._claim(sentence) for sentence in reply.sentences[:6]]
+        kept, _ = await who.examine(claims)
+        kept.sort(key=claims.index)
+        result = reply.result if kept else "cannot_tell"
+        self._before.append(f"Question: {asked}\nAnswer: {' '.join(c.text for c in kept)}")
+        messages: list[Message] = []
+        who.tell_sources(messages.append, [p for claim in kept for p in claim.proof])
+        return [*messages, Answered(question=asked, result=result, sentences=kept)]
+
+    def _claim(self, sentence: Sentence) -> Claim:
+        proof = tuple(dict.fromkeys(sentence.proof))
+        about_log = any(not p.startswith("S") for p in proof)
+        return Claim(section="happened" if about_log else "do", text=sentence.text, proof=proof)
+
+    async def _reply(self, question: str, found: str) -> Reply:
+        who = self.investigator
+        if who.models is None:
+            raise ModelsUnavailable
+        repairs = self._repairs or "none"
+        sources = "\n".join(who.board.show(key) for key in list(who.board.sources)[-60:])
+        return await who.models.ask(
+            Reply,
+            GUIDE,
+            f"{who.evidence()}\n\nThe report:\n{self._report}"
+            f"\n\nHow to repair it:\n{repairs}\n\nSources:\n{brief(sources, 7000)}"
+            f"\n\nFound for this question:\n{found}\n\n"
+            f"Earlier questions:\n{chr(10).join(self._before[-3:]) or 'none'}\n\n"
+            f"The question: {question}\n"
+            "Write every sentence in the language of that question.",
+        )

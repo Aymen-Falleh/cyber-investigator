@@ -10,7 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from cyberinv.investigate.board import Board
-from cyberinv.investigate.story import Phase, Remedy
+from cyberinv.investigate.repairs import FIXES
+from cyberinv.investigate.story import Phase, Remedy, Repair
 from cyberinv.investigate.web import Page, Web
 from cyberinv.knowledge.attack import Knowledge
 from cyberinv.knowledge.forecast import Forecaster
@@ -31,6 +32,7 @@ PRODUCTS = re.compile(
     r"Web Shell|Domain Controller|Active Directory|Boundary|Global Catalog|Remote Desktop"
 )
 WINDOWS_ONLY = re.compile(
+    r"adminCount|Domain Admin|Microsoft|MSXSL|krbtgt|Endpoints? from Network|"
     r"Access Control Lists|Administrator Permissions|Local Administrator|Conditional Access|"
     r"Windows|PowerShell|Registry|Group Policy|Defender|LSA|NTLM|Kerberos"
 )
@@ -216,6 +218,23 @@ class Tools:
             lines.append(f"[{source}] {step.technique} {node.name} (used by {groups})")
         result.found = "\n".join(lines) or result.found
         return result
+
+    def fixes(self) -> list[Repair]:
+        """Our own tested repair for every weakness that was probably used."""
+        found = []
+        for weakness in self.board.case.weaknesses:
+            if fix := FIXES.get(weakness):
+                source = self.board.cite(fix.title, fix.url, {weakness}, fix.quote)
+                clues = [c for c in self.board.case.clues if c.weakness == weakness]
+                proof = [c.id for c in clues if c.weight != "weak"]
+                found.append(
+                    Repair(
+                        weakness=weakness, source=source.id, action=fix.action, why=fix.why,
+                        steps=list(fix.steps), before=fix.before, after=fix.after,
+                        check=fix.check, proof=proof[:4],
+                    )
+                )  # fmt: skip
+        return found
 
     def defences(self) -> Result:
         """Published defences that block the most of the observed steps."""

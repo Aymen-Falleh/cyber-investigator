@@ -52,6 +52,15 @@ def test_a_log_becomes_a_finished_case(client):
     assert len(lights) == 4 and lights[1] == 2  # one event, marked as serious
 
 
+def test_several_files_are_one_case(client):
+    files = [("file", ("web.log", LOG)), ("file", ("web.log", LOG))]
+    case = client.post("/api/cases", files=files).json()["id"]
+    story = follow(client, case)
+    assert story[0]["title"] == "2 logs" and story[0]["files"] == ["web.log", "2-web.log"]
+    clue = next(m for m in story if m["type"] == "clue")
+    assert (clue["file"], clue["row"]) == ("web.log", 1)
+
+
 def test_a_reloaded_page_continues_where_it_stopped(client):
     case = send(client, LOG).json()["id"]
     whole = follow(client, case)
@@ -84,8 +93,12 @@ def test_packed_and_powershell_files_are_read(client, content):
     [
         (b"", "empty"),
         (b"\x89PNG\x00\x00\x00\x00rest", "does not look like a log"),
-        (b"ElfFile\x00rest", "evtx"),
-        (zipped(a="1", b="2"), "exactly one"),
+        (b"ElfFile\x00rest", "damaged"),
+        (zipped(**{f"f{n}": LOG for n in range(31)}), "31 files"),
+        (
+            zipped(**{"__MACOSX/a": LOG, "photo.png": b"\x89PNG\x00\x00"}),
+            "does not look like a log",
+        ),
         (gzip.compress(LOG)[:20], "damaged"),
     ],
 )
@@ -109,3 +122,28 @@ def test_other_websites_cannot_use_the_app(client):
 def test_an_unknown_case_is_a_clear_404(client):
     reply = client.get("/api/cases/nope/events")
     assert reply.status_code == 404 and "no longer open" in reply.json()["detail"]
+
+
+def test_real_names_come_back_for_the_reader_only(client):
+    lines = "\n".join(
+        f"Dec 20 10:00:{n:02d} paris-web sshd[1]: Failed password for annabel from 203.0.113.9"
+        for n in range(12)
+    )
+    accepted = "\nDec 20 10:01:00 paris-web sshd[1]: Accepted password for annabel from 203.0.113.9"
+    case = send(client, (lines + accepted).encode()).json()["id"]
+    story = follow(client, case)
+    assert story[-1]["type"] == "finished"
+    text = json.dumps(story)
+    assert "paris-web" in text and "HOST-1" not in text
+
+
+def test_questions_wait_for_the_report_and_have_a_limit(client, monkeypatch):
+    case = send(client, LOG).json()["id"]
+    follow(client, case)
+    monkeypatch.setattr("cyberinv.main.MAX_QUESTIONS", 1)
+    first = client.post(f"/api/cases/{case}/questions", json={"text": "What happened?"})
+    assert first.json()[-1]["result"] == "no_model"  # no key is set in this test
+    assert (
+        client.post(f"/api/cases/{case}/questions", json={"text": "And then?"}).status_code == 429
+    )
+    assert follow(client, case)[-1]["type"] == "answered"  # a reload shows it again

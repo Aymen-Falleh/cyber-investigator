@@ -10,7 +10,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - [x] `git init`, private repo, MIT licence, `.gitignore`, `.env.example`; confirm `.env` is ignored
 - [ ] Folders: `backend/`, `frontend/`, `data/`, `evals/`, `demo/`, `docs/`; `Makefile`, Compose, health checks
 - [x] CI with lint, types, backend tests, frontend tests and build as parallel jobs; secret scan
-- [ ] Check real Gemini and Groq limits and pick current models (Groq measured; Gemini pending)
+- [x] Check real Gemini and Groq limits and pick current models
 - **Done when:** `docker compose up` shows a healthy page and CI is green
 
 ### 1. Prove the risky parts first
@@ -30,19 +30,19 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - **Done when:** a fresh install loads the graph and every extracted edge has a verified quote
 
 ### 3. Log intake
-- [ ] Formats: Docker and app logs (FastAPI/Uvicorn, JSON lines), Nginx/Apache, Vercel export, Linux sign-in and audit logs, Windows JSON and EVTX
-- [ ] "Was I hacked?" questions, log guides and evidence checks
-- [ ] Web and container rules: mostly our own, based on OWASP guidance, plus the relevant Sigma rules; each with attack and harmless tests
+- [ ] Formats: Docker and app logs (FastAPI/Uvicorn, JSON lines), Nginx/Apache, Vercel export, Linux sign-in and audit logs, Windows JSON and EVTX  (AWS and Cloudflare exports left out)
+- [x] "Was I hacked?" questions and log guides
+- [x] Web and container rules: mostly our own, based on OWASP guidance, plus the relevant Sigma rules; each with attack and harmless tests
 - [x] Stream large files instead of loading them whole
 - [x] Normalise, detect, deduplicate, redact and build the timeline
-- [ ] Sample cases: APT29 day 1, APT29 day 2, APT3, and harmless Windows and web logs
-- [ ] **Our own web lab:** a deliberately weak FastAPI container behind Nginx on an isolated local network, with 3-4 scripted attacks and known answers. Needed because the AIT dataset is non-commercial and 7+ GB, and Sigma has few web rules. Keep one attack unseen while writing rules, so the test is fair
+- [ ] Sample cases: APT29 day 1 and a web shop done; APT29 day 2, APT3, and harmless Windows and web logs pending
+- [x] **Our own web lab:** a deliberately weak FastAPI container behind Nginx on an isolated local network, with 3-4 scripted attacks and known answers. Needed because the AIT dataset is non-commercial and 7+ GB, and Sigma has few web rules. Keep one attack unseen while writing rules, so the test is fair
 - **Done when:** each sample gives a stable timeline and the harmless log raises no serious finding
 
 ### 4. Investigator agent
 - [x] States, tools, budgets, provider fallback, cache, claim checker
 - [x] Web research with source ranking, quote checks and safe page reading
-- [ ] Repair plan and follow-up questions about the case (repair plan done; questions pending)
+- [x] Repair plan and follow-up questions about the case
 - [x] Event stream contract shared by backend, frontend and recordings
 - [x] Record real runs, so sample cases replay without a key, labelled "recorded"
 - **Done when:** all samples finish within budget, every claim has proof, all four questions are answered or marked unknown, every action has a working stored link, and failures of either provider are handled
@@ -70,7 +70,7 @@ Each milestone = branch → small commits → PR → green checks → merge. Upd
 - [ ] Fresh clone in a new folder, follow only the README
 - [ ] Personas: recruiter with 60 seconds, analyst who doubts everything, developer without API keys, worried FastAPI developer, Vercel user with no logs left, non-technical site owner
 - [ ] Follow the Docker, Nginx and Linux log guides word for word on real local services
-- [ ] Lab case: attack, investigate, apply the suggested fix, attack again, confirm it is blocked
+- [x] Lab case: attack, investigate, apply the suggested fix, attack again, confirm it is blocked
 - [ ] Try to break it: wrong file, empty file, huge file, hidden instructions in logs or web pages, search offline, quota reached, refresh mid-run, database restart
 - [ ] Log each problem in `docs/qa-report.md`, fix, retest; repeat until a full round finds nothing serious
 - [ ] Code review and security review, then fix real findings

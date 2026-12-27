@@ -1,4 +1,5 @@
 import type {
+  Answered,
   Checked,
   Claim,
   Clue,
@@ -7,10 +8,12 @@ import type {
   Message,
   Program,
   Remedy,
+  Repair,
   Scene,
   Source,
   Theory,
 } from "./messages";
+import { computer } from "./names";
 import { CITIES, CITY_RADIUS, cityOf, placeAbove, placeClue, placePrograms, type Vec3 } from "./place";
 
 export type Tone = "start" | "alert" | "quiet" | "method" | "suspect";
@@ -51,6 +54,7 @@ export type Tale = {
   /** When the ordinary lights go out and the clues wake up. */
   sink: number;
   finished: Finished | null;
+  answers: Answered[];
   clues: Map<string, Clue>;
   programs: Map<string, Program>;
   sources: Map<string, Source>;
@@ -58,6 +62,7 @@ export type Tale = {
   verdicts: Judged[];
   claims: Claim[];
   remedies: Remedy[];
+  repairs: Repair[];
 };
 
 const MAX_PROGRAMS = 28;
@@ -135,6 +140,7 @@ export function buildTale(messages: Message[]): Tale | null {
     length: 0,
     sink: NEVER,
     finished,
+    answers: of("answered"),
     clues: new Map(clues.map((c) => [c.id, c])),
     programs: new Map(scene.programs.map((p) => [p.id, p])),
     sources: new Map(of("source").map((s) => [s.id, s])),
@@ -142,6 +148,7 @@ export function buildTale(messages: Message[]): Tale | null {
     verdicts: of("judged"),
     claims: of("claim"),
     remedies: of("remedy"),
+    repairs: of("repair"),
   };
 
   const chapter = (name: string) => tale.chapters.push({ name, start: tale.length, length: 0 });
@@ -224,7 +231,7 @@ export function buildTale(messages: Message[]): Tale | null {
       here.forEach((s, i) => lit.set(s.id, tale.length + (n ? 2 : 1.4) + (i / here.length) * (length - 3)));
       const say =
         n > 0
-          ? `The trail continues on computer ${host + 1}.`
+          ? `The trail continues on ${computer(scene, host)}.`
           : programs.length > 2
             ? "One program opens another, and each does a little more. Follow the light."
             : `${sentence(many(alone.length, "clue"))}, in the order ${alone.length === 1 ? "it was" : "they were"} left behind.`;

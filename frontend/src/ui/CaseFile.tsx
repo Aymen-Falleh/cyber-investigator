@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { Claim, Remedy, Scene } from "@/story/messages";
+import type { Claim, Remedy, Repair, Scene } from "@/story/messages";
 import { displayName, readable } from "@/story/names";
 import type { Tale } from "@/story/tale";
-import { distinct, nameOf, Proof } from "./Proof";
+import { Line } from "./Line";
+import { distinct, nameOf } from "./Proof";
+import { Questions } from "./Questions";
 
 const ANSWERS = {
   yes: "Yes, someone got in.",
@@ -22,36 +24,6 @@ const PHASES = {
   reset: "Reset",
   strengthen: "Strengthen",
 };
-
-/** One sentence with the proof it rests on, opened in place. */
-function Line({ claim, tale, done, onDone }: { claim: Claim; tale: Tale; done?: boolean; onDone?: () => void }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const text = readable(claim.text, tale.scene);
-  return (
-    <li data-done={done}>
-      {onDone ? (
-        <label>
-          <input type="checkbox" checked={done} onChange={onDone} />
-          <span>{text}</span>
-        </label>
-      ) : (
-        <p>{text}</p>
-      )}
-      <p className="cites">
-        {distinct(claim.proof, tale).map((id) => (
-          <button key={id} type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
-            {nameOf(id, tale)}
-          </button>
-        ))}
-      </p>
-      {open && (
-        <div className="exhibit">
-          <Proof id={open} tale={tale} />
-        </div>
-      )}
-    </li>
-  );
-}
 
 function RemedyLine({ remedy, tale }: { remedy: Remedy; tale: Tale }) {
   const source = tale.sources.get(remedy.source);
@@ -78,6 +50,37 @@ function RemedyLine({ remedy, tale }: { remedy: Remedy; tale: Tale }) {
   );
 }
 
+/** How to close one weakness for good, with the change in code and a way to check it. */
+function RepairCard({ repair, tale }: { repair: Repair; tale: Tale }) {
+  const source = tale.sources.get(repair.source);
+  return (
+    <li>
+      <h3>{repair.action}</h3>
+      <p>{repair.why}</p>
+      <ol>
+        {repair.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <figure>
+        <figcaption>Weak</figcaption>
+        <pre tabIndex={0}>{repair.before}</pre>
+        <figcaption>Repaired</figcaption>
+        <pre tabIndex={0}>{repair.after}</pre>
+      </figure>
+      <p>
+        <b>Check it yourself.</b> {repair.check} Only try this on your own
+        system.
+      </p>
+      {source && (
+        <a href={source.url} target="_blank" rel="noreferrer">
+          {source.title}, {source.publisher}
+        </a>
+      )}
+    </li>
+  );
+}
+
 /** The heading already says yes, so the summary should not say it again. */
 const plainly = (summary: string, scene: Scene) => {
   const text = readable(summary, scene).replace(/^yes[,.:]?\s+/i, "");
@@ -90,7 +93,15 @@ export function asText(tale: Tale): string {
   const part = (title: string, section: Claim["section"]) => {
     const lines = tale.claims.filter((c) => c.section === section);
     if (!lines.length) return [];
-    return [`\n${title}`, ...lines.map((c) => `- ${say(c.text)} [${distinct(c.proof, tale).map((p) => nameOf(p, tale)).join(", ")}]`)];
+    return [
+      `\n${title}`,
+      ...lines.map(
+        (c) =>
+          `- ${say(c.text)} [${distinct(c.proof, tale)
+            .map((p) => nameOf(p, tale))
+            .join(", ")}]`,
+      ),
+    ];
   };
   const { answer, summary, unknown } = tale.finished!;
   const cited = new Set(tale.claims.flatMap((c) => c.proof));
@@ -101,18 +112,39 @@ export function asText(tale: Tale): string {
     ...part("What happened", "happened"),
     ...part("What it resembles", "resembles"),
     ...part("What to do", "do"),
+    ...tale.repairs.map(
+      (r) =>
+        `\n${r.action}\n${r.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\nCheck: ${r.check}`,
+    ),
     ...part("Check for these too", "next"),
-    ...(unknown.length ? ["\nStill unknown", ...unknown.map((u) => `- ${say(u)}`)] : []),
-    ...(pages.length ? ["\nSources", ...pages.map((s) => `- ${s.title}: ${s.url}`)] : []),
+    ...(unknown.length
+      ? ["\nStill unknown", ...unknown.map((u) => `- ${say(u)}`)]
+      : []),
+    ...(pages.length
+      ? ["\nSources", ...pages.map((s) => `- ${s.title}: ${s.url}`)]
+      : []),
   ].join("\n");
 }
 
-export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () => void; onLeave: () => void }) {
+export function CaseFile({
+  tale,
+  onClose,
+  onLeave,
+  onAsk,
+}: {
+  tale: Tale;
+  onClose: () => void;
+  onLeave: () => void;
+  onAsk?: (question: string) => Promise<string | null>;
+}) {
   const sheet = useRef<HTMLElement>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
-  const [copied, setCopied] = useState<"" | "Copied" | "Copying failed. Use Print instead.">("");
+  const [copied, setCopied] = useState<
+    "" | "Copied" | "Copying failed. Use Print instead."
+  >("");
   const { answer, summary, unknown, limits, dropped, models } = tale.finished!;
-  const of = (section: Claim["section"]) => tale.claims.filter((c) => c.section === section);
+  const of = (section: Claim["section"]) =>
+    tale.claims.filter((c) => c.section === section);
   const scene = tale.scene;
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -131,7 +163,10 @@ export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () =
       () => setCopied("Copying failed. Use Print instead."),
     );
   const clues = [...tale.clues.values()];
-  const plan = WHEN.map(([when, title]) => ({ title, claims: of("do").filter((c) => c.priority === when) }));
+  const plan = WHEN.map(([when, title]) => ({
+    title,
+    claims: of("do").filter((c) => c.priority === when),
+  }));
 
   return (
     <article
@@ -171,7 +206,13 @@ export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () =
                   <h3 className="when">{title}</h3>
                   <ul className="todo">
                     {claims.map((c) => (
-                      <Line key={c.text} claim={c} tale={tale} done={done.has(c.text)} onDone={() => tick(c.text)} />
+                      <Line
+                        key={c.text}
+                        claim={c}
+                        tale={tale}
+                        done={done.has(c.text)}
+                        onDone={() => tick(c.text)}
+                      />
                     ))}
                   </ul>
                 </div>
@@ -179,15 +220,34 @@ export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () =
           )}
         </section>
       )}
+      {tale.repairs.length > 0 && (
+        <section>
+          <h2>Close the way in</h2>
+          <p>
+            The log points to{" "}
+            {tale.repairs.length === 1 ? "this weakness" : "these weaknesses"}.
+            The examples are short and may look different in your code.
+          </p>
+          <ol className="repairs">
+            {tale.repairs.map((r) => (
+              <RepairCard key={r.weakness} repair={r} tale={tale} />
+            ))}
+          </ol>
+        </section>
+      )}
       {tale.remedies.length > 0 && (
         <section>
-          <h2>Step by step</h2>
-          <p>Official instructions for removing an intruder like this one, in the order to do them.</p>
+          <h2>Remove the intruder</h2>
+          <p>
+            Official instructions for an intruder like this one, in the order to
+            do them.
+          </p>
           {tale.remedies.map((r) => (
             <RemedyLine key={r.name} remedy={r} tale={tale} />
           ))}
         </section>
       )}
+      <Questions tale={tale} onAsk={onAsk} />
       {of("happened").length > 0 && (
         <section>
           <h2>{answer === "no-sign" ? "What was tried" : "What happened"}</h2>
@@ -211,7 +271,10 @@ export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () =
       {of("next").length > 0 && (
         <section>
           <h2>Check for these too</h2>
-          <p>Similar intruders often did these things as well. They may have been missed.</p>
+          <p>
+            Similar intruders often did these things as well. They may have been
+            missed.
+          </p>
           <ul className="facts">
             {of("next").map((c) => (
               <Line key={c.text} claim={c} tale={tale} />
@@ -227,7 +290,8 @@ export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () =
           ))}
           {dropped > 0 && (
             <li>
-              {dropped} {dropped === 1 ? "sentence was" : "sentences were"} left out because the proof did not hold.
+              {dropped} {dropped === 1 ? "sentence was" : "sentences were"} left
+              out because the proof did not hold.
             </li>
           )}
           <li>
@@ -254,7 +318,11 @@ export function CaseFile({ tale, onClose, onLeave }: { tale: Tale; onClose: () =
               <tbody>
                 {clues.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.lines[0].toLocaleString("en")}</td>
+                    <td>
+                      {c.file
+                        ? nameOf(c.id, tale)
+                        : c.lines[0].toLocaleString("en")}
+                    </td>
                     <td>
                       {c.title}
                       <code>{displayName(c.sample).slice(0, 160)}</code>

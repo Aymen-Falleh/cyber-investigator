@@ -10,6 +10,7 @@ from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
+from ipaddress import ip_address
 from typing import Literal
 from urllib.parse import unquote_plus
 
@@ -121,6 +122,19 @@ LOGIN = re.compile(r"/(?:login|signin|sign-in|auth|token|wp-login\.php|session)s
 GUESS_LIMIT, GUESS_WINDOW = 10, timedelta(minutes=5)
 MISS_LIMIT, MISS_WINDOW = 30, timedelta(minutes=5)
 MAX_EXAMPLES = 20
+# A record number in an address: /orders/1007 or ?user_id=1007. Page numbers are left out.
+RECORD = re.compile(
+    r"(?:/|[?&](?:\w*id|user|account|order|invoice|customer|doc\w*|file)=)(\d+)(?=$|[/?&])", re.I
+)
+WALK_LIMIT, WALKS_KEPT, IDS_KEPT = 20, 20_000, 500
+PER_VISITOR = ("password-guessing", "password-guessed", "path-guessing", "record-walk")
+
+
+def _private(address: str) -> bool:
+    try:
+        return ip_address(address).is_private
+    except ValueError:
+        return False
 
 
 def decode(text: str) -> str:
@@ -167,6 +181,8 @@ class WebDetector:
         self._guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
         self._misses: dict[str, _Window] = defaultdict(lambda: _Window(MISS_LIMIT, MISS_WINDOW))
         self._guessing: set[str] = set()
+        self._walks: dict[tuple[str, str], dict[int, int]] = {}  # record number -> line
+        self._clients: dict[str, set[str]] = defaultdict(set)  # who each server talked to
 
     def _add(self, finding: Finding) -> None:
         key = (finding.ip, finding.rule, finding.outcome)
@@ -180,6 +196,7 @@ class WebDetector:
         if event.kind != "web":
             return
         fields, ip = event.fields, event.ip
+        self._clients[event.host].add(ip)
         path, status = str(fields.get("path", "")), int(fields.get("status", 0))
         target = decode(f"{path}?{fields.get('query', '')}".rstrip("?"))
         for rule in RULES:
@@ -243,6 +260,8 @@ class WebDetector:
                         "A sign-in succeeded from the address that was guessing.",
                     )
                 )
+        if 200 <= status < 300:
+            self._walk(event, target)
         if status == 404:
             window = self._misses[ip]
             if window.add(event):
@@ -261,13 +280,63 @@ class WebDetector:
                 )
                 window.seen.clear()
 
+    def _walk(self, event: Event, target: str) -> None:
+        """One visitor opening record after record. Each request alone looks normal."""
+        if not (found := RECORD.search(target)):
+            return
+        shape = f"{target[: found.start(1)]}*{target[found.end(1) :]}"
+        key = (event.ip, shape)
+        if key not in self._walks and len(self._walks) >= WALKS_KEPT:
+            return
+        seen = self._walks.setdefault(key, {})
+        number = int(found[1])
+        if number in seen or len(seen) >= IDS_KEPT:
+            return
+        seen[number] = event.line
+        lines = list(seen.values())
+        reason = f"One visitor opened many records in a row at {shape}."
+        # Neighbouring numbers: people open a few records, programs count through them.
+        if len(seen) == WALK_LIMIT and max(seen) - min(seen) < 3 * WALK_LIMIT:
+            self._add(
+                Finding("record-walk", "Reading records one by one", ("T1213",), "CWE-639",
+                        "attempt", lines, event.ip, reason, len(seen))
+            )  # fmt: skip
+        elif len(seen) > WALK_LIMIT and (event.ip, "record-walk", "attempt") in self._found:
+            self._found[event.ip, "record-walk", "attempt"].count += 1
+
     @property
     def size(self) -> int:
         return len(self._found)
 
     def findings(self) -> list[Finding]:
         """Grouped by address, rule and outcome, in order of first appearance."""
-        return sorted(self._found.values(), key=lambda f: f.lines[0])
+        proxies = self._proxies()
+        # A search engine also counts through pages. It matters when the same visitor broke in.
+        broke_in = {f.ip for f in self._found.values() if f.outcome == "possible"}
+        for finding in self._found.values():
+            if finding.rule == "record-walk" and finding.ip in broke_in:
+                finding.outcome = "possible"
+        real = {(f.rule, f.outcome) for f in self._found.values() if f.ip not in proxies}
+        found = [
+            f
+            for f in self._found.values()
+            # Counting per visitor means nothing for a proxy, which stands for all of them.
+            if f.ip not in proxies or not (f.rule in PER_VISITOR or (f.rule, f.outcome) in real)
+        ]
+        return sorted(found, key=lambda f: f.lines[0])
+
+    def _proxies(self) -> set[str]:
+        """Private addresses that only pass requests on.
+
+        Behind Nginx an app sees one visitor: Nginx. When the log of Nginx is here too, it has
+        the same requests with the real addresses, so the app's copy would count them twice.
+        """
+        servers = self._clients.values()
+        busy = set().union(*(ips for ips in servers if len(ips) > 1))
+        if not busy:
+            return set()
+        alone = {next(iter(ips)) for ips in servers if len(ips) == 1}
+        return {ip for ip in alone - busy if _private(ip)}
 
 
 def detect_web(events: Iterable[Event]) -> Iterator[Finding]:

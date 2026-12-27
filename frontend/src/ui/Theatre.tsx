@@ -8,7 +8,8 @@ import { Opening } from "./Opening";
 import { Controls, doing, Story } from "./Story";
 
 const Night = dynamic(() => import("@/scene/Night").then((m) => m.Night), { ssr: false });
-const SAMPLE = "apt29";
+const SAMPLES = { shop: "A hacked web shop", apt29: "A company network" };
+const FIRST = "apt29"; // its lights are the sky behind the opening screen
 
 const reduced = "(prefers-reduced-motion: reduce)";
 const useStill = () =>
@@ -23,7 +24,7 @@ const useStill = () =>
   );
 
 export function Theatre() {
-  const { file, replay, follow, investigate, close } = useCase();
+  const { file, replay, follow, investigate, ask, close } = useCase();
   const [begun, setBegun] = useState(false);
   const [reading, setReading] = useState(false);
   const still = useStill();
@@ -40,7 +41,7 @@ export function Theatre() {
     setBegun(false);
     setReading(false);
     close();
-    void replay(SAMPLE);
+    void replay(FIRST);
   }, [close, replay]);
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export function Theatre() {
     if (id) {
       follow(id);
       start();
-    } else void replay(SAMPLE);
+    } else void replay(FIRST);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [follow, replay, start]);
 
@@ -88,12 +89,13 @@ export function Theatre() {
       {!begun || failed ? (
         <Opening
           problem={file?.problem ?? null}
-          onSample={() => {
-            if (file?.live) void replay(SAMPLE);
+          samples={SAMPLES}
+          onSample={(name) => {
+            if (file?.id !== name) void replay(name);
             start();
           }}
-          onLog={async (log) => {
-            const wrong = await investigate(log);
+          onLog={async (logs) => {
+            const wrong = await investigate(logs);
             if (!wrong) start();
             return wrong;
           }}
@@ -108,7 +110,12 @@ export function Theatre() {
           )}
           {tale && <Controls tale={tale} onFile={() => setReading(true)} onLeave={leave} />}
           {tale?.finished && reading && (
-            <CaseFile tale={tale} onClose={() => setReading(false)} onLeave={leave} />
+            <CaseFile
+              tale={tale}
+              onClose={() => setReading(false)}
+              onLeave={leave}
+              onAsk={file?.live ? ask : undefined}
+            />
           )}
         </>
       )}

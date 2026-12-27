@@ -21,13 +21,15 @@ from neo4j.exceptions import DriverError, Neo4jError
 
 from cyberinv.config import Settings
 from cyberinv.detect.sigma import SigmaDetector, own_rules
-from cyberinv.intake.events import read_events
-from cyberinv.intake.files import BadLog, lines_of
+from cyberinv.intake.files import BadLog, open_logs
+from cyberinv.intake.merge import read_logs
+from cyberinv.intake.redact import Redactor
 from cyberinv.investigate.agent import Investigator
 from cyberinv.investigate.board import Board
 from cyberinv.investigate.case import Case, CaseBuilder
 from cyberinv.investigate.models import Models, providers
-from cyberinv.investigate.story import Failed, Message, Reading, Scene
+from cyberinv.investigate.questions import Questions
+from cyberinv.investigate.story import MESSAGE, Failed, Message, Reading, Scene
 from cyberinv.investigate.tools import Library
 from cyberinv.investigate.web import Web
 from cyberinv.knowledge.queries import Graph
@@ -47,8 +49,13 @@ class Run:
     points: bytes = b""
     done: bool = False
     changed: asyncio.Event = field(default_factory=asyncio.Event)
+    questions: Questions | None = None  # ready once the report is finished
+    asking: asyncio.Lock = field(default_factory=asyncio.Lock)
+    named: Redactor | None = None  # puts real names back, for the reader on this computer only
 
     def say(self, message: Message) -> None:
+        if self.named and not isinstance(message, Reading):
+            message = with_names(message, self.named)
         self.messages.append(message)
         self.changed.set()
 
@@ -68,6 +75,21 @@ class Run:
             await self.changed.wait()
 
 
+def with_names(message: Message, redactor: Redactor) -> Message:
+    """The models only saw aliases such as HOST-1. The reader needs to know which computer it is."""
+
+    def real(value: Any) -> Any:
+        if isinstance(value, str):
+            return redactor.restore(value)
+        if isinstance(value, list | tuple):
+            return [real(item) for item in value]
+        if isinstance(value, dict):
+            return {key: real(item) for key, item in value.items()}
+        return value
+
+    return MESSAGE.validate_python(real(message.model_dump()))
+
+
 def scene(title: str, case: Case, board: Board) -> Scene:
     return Scene(
         title=title,
@@ -76,6 +98,7 @@ def scene(title: str, case: Case, board: Board) -> Scene:
         start=case.start.isoformat() if case.start else None,
         end=case.end.isoformat() if case.end else None,
         hosts=case.hosts,
+        files=case.origins.names,
         programs=list(board.exhibits.values()),
     )
 
@@ -86,7 +109,7 @@ class Desk:
         self.runs: OrderedDict[str, Run] = OrderedDict()
         self.ready = False  # the graph is loaded and can answer
         self._driver: Driver = connect(settings)
-        self._client = httpx.AsyncClient(timeout=60)
+        self._client = httpx.AsyncClient(timeout=30)  # then the next model is asked
         self._library: Library | None = None
         self._sigma: SigmaDetector | None = None
         self._one_at_a_time = asyncio.Lock()  # reading a big log needs most of the memory
@@ -139,6 +162,7 @@ class Desk:
         try:
             async with self._one_at_a_time:
                 case = await self._read(run, path)
+                run.named = case.redactor
                 await self.follow(run, case)
         except BadLog as error:
             run.say(Failed(reason=str(error)))
@@ -166,8 +190,8 @@ class Desk:
             self._sigma = SigmaDetector([*documents, *own_rules()])
         builder = CaseBuilder(self._sigma)
         builder.on_progress = tell
-        with lines_of(path) as lines:
-            return builder.build(read_events(lines))
+        with open_logs(path) as logs:
+            return builder.build(read_logs(logs, builder.origins))
 
     async def follow(self, run: Run, case: Case) -> None:
         if not case.events:
@@ -184,5 +208,8 @@ class Desk:
         models = Models(chain, self._client, cache=cache) if chain else None
         address = self.settings.searxng_url
         web = Web(address, self._client) if address else None
-        async for message in Investigator(board, self._library, models, web).run():
+        detective, story = Investigator(board, self._library, models, web), []
+        async for message in detective.run():
+            story.append(message)
             run.say(message)
+        run.questions = Questions(detective, story)

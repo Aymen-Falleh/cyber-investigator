@@ -9,7 +9,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 Kind = Literal["windows", "web", "auth", "json", "text"]
@@ -41,13 +41,27 @@ _UVICORN = re.compile(
 )
 _SYSLOG = re.compile(
     r"^(?P<time>[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) "
-    r"(?P<host>\S+) (?P<program>[\w./-]+)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$"
+    # A name that ends in ":" is a program, as in the start-up lines of the Nginx container.
+    r"(?P<host>\S+)(?<!:) (?P<program>[\w./-]+)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$"
 )
 _DOCKER_TIME = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) (.*)$", re.S)
 # "web-1  | message", as printed by docker compose logs
 _COMPOSE = re.compile(r"^(?P<service>[A-Za-z0-9][\w.-]*)\s+\| ?(?P<rest>.*)$", re.S)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _SSH_USER = re.compile(r"(?:for (?:invalid user )?|user )(?P<user>\S+) from (?P<ip>[0-9a-fA-F.:]+)")
+
+
+def _without_year(text: str, pattern: str) -> datetime:
+    """Classic syslog has no year, so take the latest year that is not in the future."""
+    tomorrow = datetime.now() + timedelta(days=1)
+    for year in range(tomorrow.year, tomorrow.year - 9, -1):  # Feb 29 can be up to 8 years back
+        try:
+            parsed = datetime.strptime(f"{year} {text}", f"%Y {pattern}")
+        except ValueError:
+            continue
+        if parsed <= tomorrow:
+            return parsed
+    raise ValueError(text)
 
 
 def parse_time(value: Any) -> datetime | None:
@@ -68,8 +82,7 @@ def parse_time(value: Any) -> datetime | None:
         for pattern in ("%d/%b/%Y:%H:%M:%S %z", "%b %d %H:%M:%S"):
             try:
                 if pattern.startswith("%b"):
-                    # Classic syslog has no year. A leap year accepts Feb 29; the order still holds.
-                    parsed = datetime.strptime(f"2000 {text}", f"%Y {pattern}")
+                    parsed = _without_year(text, pattern)
                 else:
                     parsed = datetime.strptime(text, pattern)
                 break
@@ -109,14 +122,21 @@ def _from_json(data: dict[str, Any], line: int, raw: str) -> Event:
         event.user = str(_pick(data, "User", "SubjectUserName", "TargetUserName"))
         event.ip = str(_pick(data, "SourceIp", "IpAddress"))
         return event
-    proxy = data.get("proxy") if isinstance(data.get("proxy"), dict) else {}
-    merged = {**data, **(proxy or {})}
-    status = _pick(merged, "statusCode", "responseStatusCode", "status")
-    path = _pick(merged, "path", "requestPath", "url")
+    # Vercel nests the request under "proxy", Caddy under "request".
+    nested = [data[name] for name in ("proxy", "request") if isinstance(data.get(name), dict)]
+    merged = dict(data)
+    for part in nested:
+        merged |= part
+    headers = merged.get("headers")
+    if isinstance(headers, dict) and headers.get("User-Agent"):
+        agent = headers["User-Agent"]
+        merged["user_agent"] = agent[0] if isinstance(agent, list) else agent
+    status = _pick(merged, "statusCode", "responseStatusCode", "httpStatus", "status")
+    path = _pick(merged, "path", "requestPath", "uri", "url")
     event = Event(line, "web" if path and status else "json", fields=dict(data), raw=raw)
-    event.time = parse_time(_pick(merged, "timestamp", "timestampInMs", "time", "@timestamp"))
+    event.time = parse_time(_pick(merged, "timestamp", "timestampInMs", "time", "@timestamp", "ts"))
     event.host = str(_pick(merged, "host", "domain", "service"))
-    event.ip = str(_pick(merged, "clientIp", "remote_addr", "ip"))
+    event.ip = str(_pick(merged, "clientIp", "client_ip", "remote_ip", "remote_addr", "ip"))
     if event.kind == "web":
         target, _, query = str(path).partition("?")
         code = int(status) if str(status).isdigit() else 0

@@ -175,6 +175,8 @@ class Investigator:
                     title=clue.title,
                     weight=clue.weight,
                     lines=clue.lines,
+                    file=self.board.case.origins.of(clue.lines[0])[0],
+                    row=self.board.case.origins.of(clue.lines[0])[1],
                     count=clue.count,
                     sample=clue.sample,
                     techniques=list(clue.techniques),
@@ -254,6 +256,11 @@ class Investigator:
             await self._run(state, tool, "", questions[tool])
         for remedy in self.tools.remedies:
             tell(remedy)
+        for repair in self.tools.fixes():
+            self.tell_sources(tell, [repair.source])
+            tell(repair)
+            proof = (repair.source, *repair.proof)
+            self.first.append(Claim(section="do", text=repair.action, proof=proof, priority="soon"))
         return state
 
     async def _challenge(self, state: State) -> State:
@@ -310,7 +317,7 @@ class Investigator:
             question = self._report_prompt(state)
             draft = await self._ask(Draft, question)
             opening = self._claim(draft.summary)
-            kept, problems = await self._examine([opening, *map(self._claim, draft.claims)])
+            kept, problems = await self.examine([opening, *map(self._claim, draft.claims)])
             for old, new in (await self._correct(problems)).items():
                 kept.append(new)
                 dropped -= 1
@@ -336,12 +343,12 @@ class Investigator:
         kept = [*self.first, *kept, self._resemblance(), *self._reported()]
         when = {"now": 0, "soon": 1, "later": 2, None: 0}
         for claim in sorted(kept, key=lambda c: (order.index(c.section), when[c.priority])):
-            self._tell_sources(tell, list(claim.proof))
+            self.tell_sources(tell, list(claim.proof))
             tell(claim)
         used = self.models.used if self.models else []
         tell(
             Finished(
-                answer=answer,
+                answer=self._certain(answer),
                 summary=summary,
                 unknown=[brief(item) for item in unknown[:5]],
                 dropped=dropped,
@@ -426,7 +433,7 @@ class Investigator:
             result = await self.tools.search_reports(target)
         else:
             result = await asyncio.to_thread(self.tools.menu[tool], target)
-        self._tell_sources(tell, result.sources)
+        self.tell_sources(tell, result.sources)
         links = list(dict.fromkeys(result.links))[:60]
         tell(
             CheckFinished(
@@ -445,7 +452,7 @@ class Investigator:
         nodes = self.library.knowledge.nodes
         return {key: nodes[key].name for key in dict.fromkeys(keys) if key in nodes}
 
-    def _tell_sources(self, tell: Any, ids: list[str]) -> None:
+    def tell_sources(self, tell: Any, ids: list[str]) -> None:
         for key in ids:
             source: SourceFound | None = self.board.sources.get(key)
             if source and key not in self._told:
@@ -474,7 +481,8 @@ class Investigator:
         try:
             reply = await self._ask(
                 Corrections,
-                "These sentences say more than their proof shows. Rewrite each one so that it says "
+                "These sentences say more than their proof shows. Rewrite each one, in "
+                "its own language, so that it says "
                 f"only what the proof shows, in plain words.\n\n<log>\n{listed}\n</log>",
             )
         except ModelsUnavailable:
@@ -484,7 +492,7 @@ class Investigator:
             for c in reply.corrections
             if 1 <= c.number <= len(fixable) and c.text.strip()
         }
-        good, _ = await self._examine(list(rewritten.values()))
+        good, _ = await self.examine(list(rewritten.values()))
         return {old: new for old, new in rewritten.items() if new in good}
 
     def _proof_text(self, claim: Claim) -> str:
@@ -495,7 +503,7 @@ class Investigator:
         lines = [c.lines[0] for p in claim.proof if (c := self.board.case.clue(p))]
         return min(lines) if claim.section == "happened" and lines else 0
 
-    async def _examine(self, claims: list[Claim]) -> tuple[list[Claim], list[tuple[Claim, str]]]:
+    async def examine(self, claims: list[Claim]) -> tuple[list[Claim], list[tuple[Claim, str]]]:
         """First the strict rules, then a second model reads each fact next to its proof.
 
         Advice is not a fact about the log, so the second model does not judge it.
@@ -558,6 +566,11 @@ class Investigator:
             )
         )
 
+    def _certain(self, answer: Answer) -> Answer:
+        """A web log shows what was asked and answered. It cannot prove what happened inside."""
+        only_requests = set(self.board.case.kinds) <= {"web", "text"}
+        return "probably" if answer == "yes" and only_requests else answer
+
     def _limits(self) -> list[str]:
         case, limits = self.board.case, []
         for start, end in case.gaps[:3]:
@@ -594,7 +607,7 @@ class Investigator:
 
     # Prompts
 
-    def _evidence(self) -> str:
+    def evidence(self) -> str:
         case = self.board.case
         clues = sorted(case.clues, key=lambda c: (ORDER[c.weight], c.lines[0]))[:MAX_CLUES]
         lines = [f"{c.id} {c.first:%H:%M:%S} " if c.first else f"{c.id} " for c in clues]
@@ -624,7 +637,7 @@ class Investigator:
     def _check_prompt(self, state: State) -> str:
         notes = "\n\n".join(brief(note, 900) for note in state["notes"][-4:]) or "none yet"
         return (
-            f"{self._evidence()}\n\nGroups with similar methods:\n{self._candidates()}\n\n"
+            f"{self.evidence()}\n\nGroups with similar methods:\n{self._candidates()}\n\n"
             f"Checks done: {', '.join(state['ran']) or 'none'}\nLatest results:\n{notes}\n\n"
             f"You may do {MAX_CHECKS - state['checks']} more checks. Choose the one that best "
             "separates the possible explanations, or explains a tool or method you do not know. "
@@ -646,7 +659,7 @@ class Investigator:
     def _challenge_prompt(self, state: State) -> str:
         notes = "\n\n".join(n[:1800] for n in state["notes"] if n.startswith("compare_group"))
         return (
-            f"{self._evidence()}\n\nCandidates:\n{self._candidates()}\n\nResults:\n{notes}\n\n"
+            f"{self.evidence()}\n\nCandidates:\n{self._candidates()}\n\nResults:\n{notes}\n\n"
             "Judge every candidate. Look for reasons against each one first. Common steps such as "
             "PowerShell prove little. 'fits' needs several uncommon steps in common. Similar "
             "methods never prove who did it. Give clue ids (E), program ids (P) and source ids (S)."
@@ -659,7 +672,7 @@ class Investigator:
         )
         notes = "\n\n".join(note[:1800] for note in state["notes"])
         return (
-            f"{self._evidence()}\n\nVerdicts:\n{verdicts}\n\nResults:\n{notes}\n\n"
+            f"{self.evidence()}\n\nVerdicts:\n{verdicts}\n\nResults:\n{notes}\n\n"
             "Write the case report.\n"
             "- happened: 6 to 10 sentences in time order, from the way in to the last step. "
             "Say what each step let the intruder do, not the name of the rule. For example: "
@@ -673,7 +686,7 @@ class Investigator:
             "defences and repair, and give the S id of each. Start with a verb. Avoid jargon, and "
             "never mention ids in the text. Use only advice that suits the systems in this log. "
             "Name the computer, program or account where you can.\n"
-            "The urgent actions are finished and printed above yours. Write nothing about these "
+            "These actions are finished and printed above yours. Write nothing about these "
             f"subjects: {' '.join(c.text for c in self.first)}\n"
             "Do not name any group: that part is written separately. "
             "The proof of a sentence must mention every group, tool or number in it. The summary "

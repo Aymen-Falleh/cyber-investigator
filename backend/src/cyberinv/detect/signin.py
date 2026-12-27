@@ -1,4 +1,4 @@
-"""Detect attacks on a Linux server's sign-in log (auth.log, secure, or journal output)."""
+"""Detect sign-in attacks: Linux (auth.log, secure, journal) and the Windows Security log."""
 
 import re
 from collections import defaultdict
@@ -13,6 +13,10 @@ ACCEPTED = re.compile(r"^Accepted (\S+) for ")
 NEW_USER = re.compile(r"^new user: name=(?P<name>[^,\s]+)")
 NEW_ADMIN = re.compile(r"^add '(?P<name>[^']+)' to (?:shadow )?group '(?:sudo|wheel|admin|docker)'")
 
+SPRAY_USERS = 5  # one address failing for this many accounts is trying a password on everyone
+WINDOWS_SIGNIN = {4624, 4625, 4768, 4771, 4776}
+WRONG_PASSWORD = {"0x6", "0x18", "0xc000006a", "0xc0000064", "0xc000006d"}  # or unknown account
+
 
 class SigninDetector:
     def __init__(self) -> None:
@@ -26,33 +30,68 @@ class SigninDetector:
             known.count += finding.count
             known.lines.extend(finding.lines[: max(0, MAX_EXAMPLES - len(known.lines))])
 
-    def add(self, event: Event) -> None:
-        if event.kind != "auth":
+    def _guess(self, event: Event, ip: str) -> None:
+        window = self._guesses[ip]
+        many = window.add(event)
+        if not many and len(window.seen) < SPRAY_USERS:
             return
-        message, ip = str(event.fields.get("message", "")), event.ip
-        if FAILED.match(message) and ip:
-            window = self._guesses[ip]
-            if window.add(event):
-                fresh = [event] if ip in self._guessing else list(window.seen)
-                self._guessing.add(ip)
-                lines = [e.line for e in fresh][:MAX_EXAMPLES]
-                self._add(
-                    Finding(
-                        "ssh-guessing",
-                        "Password guessing on the server",
-                        ("T1110",),
-                        "CWE-307",
-                        "attempt",
-                        lines,
-                        ip,
-                        f"{GUESS_LIMIT} or more failed sign-ins within 5 minutes.",
-                        len(fresh),
-                    )
-                )
-        elif ACCEPTED.match(message) and ip in self._guessing:
+        users = {e.user.lower() for e in window.seen if e.user}
+        if not many and len(users) < SPRAY_USERS:
+            return
+        fresh = [event] if ip in self._guessing else list(window.seen)
+        self._guessing.add(ip)
+        lines = [e.line for e in fresh][:MAX_EXAMPLES]
+        self._add(
+            Finding(
+                "signin-guessing",
+                "Password guessing on the server",
+                ("T1110.003",) if len(users) >= SPRAY_USERS else ("T1110",),
+                "CWE-307",
+                "attempt",
+                lines,
+                ip,
+                f"{len(window.seen)} failed sign-ins for {len(users) or 1} account(s) "
+                "within 5 minutes.",
+                len(fresh),
+            )
+        )
+
+    def _windows(self, event: Event) -> tuple[str, str]:
+        """Say whether a Windows event is a failed or a good sign-in, and from which address."""
+        fields = event.fields
+        if fields.get("EventID") not in WINDOWS_SIGNIN:
+            return "", ""
+        user = str(fields.get("TargetUserName") or "")
+        address = str(fields.get("IpAddress") or fields.get("Workstation") or "")
+        address = address.removeprefix("::ffff:")
+        # Computers sign in all day long. Their names end with a dollar sign.
+        if address in ("", "-", "::1", "127.0.0.1") or user.endswith("$"):
+            return "", ""
+        number, status = fields["EventID"], str(fields.get("Status") or "").lower()
+        if number == 4624:
+            remote = str(fields.get("LogonType")) in ("3", "10")
+            return ("good", address) if remote else ("", "")
+        if number in (4625, 4771) or status in WRONG_PASSWORD:
+            return "failed", address
+        return ("good", address) if status == "0x0" else ("", "")
+
+    def add(self, event: Event) -> None:
+        message, ip = "", event.ip
+        if event.kind == "windows":
+            result, ip = self._windows(event)
+        elif event.kind == "auth":
+            message = str(event.fields.get("message", ""))
+            result = (
+                "failed" if FAILED.match(message) else "good" if ACCEPTED.match(message) else ""
+            )
+        else:
+            return
+        if result == "failed" and ip:
+            self._guess(event, ip)
+        elif result == "good" and ip in self._guessing:
             self._add(
                 Finding(
-                    "ssh-guessed",
+                    "signin-guessed",
                     "Sign-in after password guessing",
                     ("T1110", "T1078"),
                     "CWE-307",

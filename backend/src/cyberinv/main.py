@@ -2,20 +2,24 @@
 
 import re
 import tempfile
+import zipfile
 from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import asynccontextmanager
+from itertools import chain, islice
 from pathlib import Path
-from typing import Annotated
+from typing import IO, Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, UploadFile
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cyberinv.config import get_settings
 from cyberinv.desk import Desk, Run
 from cyberinv.intake.events import sniff
-from cyberinv.intake.files import MAX_UPLOAD, BadLog, lines_of
+from cyberinv.intake.files import MAX_UPLOAD, BadLog, open_logs
+from cyberinv.investigate.questions import MAX_QUESTIONS
+from cyberinv.investigate.story import Message
 
 CHUNK = 1024 * 1024
 
@@ -78,24 +82,50 @@ async def health(request: Request) -> Health:
     )
 
 
-@app.post("/api/cases", status_code=201)
-async def open_case(request: Request, file: UploadFile) -> Opened:
-    """Take a log and start investigating. Follow it at /api/cases/{id}/events."""
-    with tempfile.NamedTemporaryFile(prefix="case-", delete=False) as copy:
-        path, size = Path(copy.name), 0
-        while chunk := await file.read(CHUNK):
+def _name(file: UploadFile) -> str:
+    return re.sub(r"[^\w.\- ]", "", Path(file.filename or "log").name)[:80] or "log"
+
+
+async def _save(files: list[UploadFile], copy: IO[bytes]) -> bool:
+    """Write the upload to disk. Several files go into one plain zip. False when too large."""
+    size = 0
+    if len(files) == 1:
+        while chunk := await files[0].read(CHUNK):
             size += len(chunk)
             if size > MAX_UPLOAD:
-                path.unlink()
-                raise HTTPException(413, "The file is larger than 200 MB. Compress it with gzip.")
+                return False
             copy.write(chunk)
+        return True
+    with zipfile.ZipFile(copy, "w") as archive:
+        for number, file in enumerate(files, start=1):
+            name = _name(file)
+            taken = {i.filename for i in archive.infolist()}
+            with archive.open(f"{number}-{name}" if name in taken else name, "w") as inside:
+                while chunk := await file.read(CHUNK):
+                    size += len(chunk)
+                    if size > MAX_UPLOAD:
+                        break
+                    inside.write(chunk)
+            if size > MAX_UPLOAD:
+                return False
+    return True
+
+
+@app.post("/api/cases", status_code=201)
+async def open_case(request: Request, file: list[UploadFile]) -> Opened:
+    """Take one or more logs and investigate them as one case. Follow it at .../events."""
+    with tempfile.NamedTemporaryFile(prefix="case-", delete=False) as copy:
+        path = Path(copy.name)
+        if not await _save(file, copy):
+            path.unlink()
+            raise HTTPException(413, "This is more than 200 MB. Compress it with gzip.")
     try:
-        with lines_of(path) as lines:
-            summary = sniff(lines)
+        with open_logs(path) as logs:
+            summary = sniff(chain.from_iterable(islice(log.lines, 40) for log in logs))
     except (BadLog, ValueError) as error:
         path.unlink(missing_ok=True)
         raise HTTPException(422, str(error)) from error
-    title = re.sub(r"[^\w.\- ]", "", Path(file.filename or "log").name)[:80] or "log"
+    title = _name(file[0]) if len(file) == 1 else f"{len(file)} logs"
     run = request.app.state.desk.begin(path, title)
     return Opened(
         id=run.id,
@@ -113,6 +143,24 @@ async def follow_case(
     async for number, message in run.listen(start):
         yield ServerSentEvent(data=message, id=str(number))
     yield ServerSentEvent(event="end", data="end")
+
+
+class Question(BaseModel):
+    text: Annotated[str, Field(min_length=3, max_length=600)]
+
+
+@app.post("/api/cases/{case}/questions")
+async def ask(run: Annotated[Run, Depends(_run)], question: Question) -> list[Message]:
+    """Answer one question about a finished case, with proof for every sentence."""
+    if run.questions is None:
+        raise HTTPException(409, "The investigation is not finished yet.")
+    async with run.asking:
+        if run.questions.asked >= MAX_QUESTIONS:
+            raise HTTPException(429, f"A case can have {MAX_QUESTIONS} questions.")
+        start = len(run.messages)
+        for message in await run.questions.ask(question.text):
+            run.say(message)
+        return run.messages[start:]
 
 
 @app.get("/api/cases/{case}/points")

@@ -35,7 +35,7 @@ export function frame({ focus, turn, tilt, beside }: View, fov: number, aspect: 
   );
   // Look beside and below the middle, which moves the subject to the free part of the screen.
   const cx = (x[0] + x[1]) / 2 + (beside && wide ? far * tall * aspect * (beside === "right" ? 0.26 : -0.3) : 0);
-  const cy = (y[0] + y[1]) / 2 - far * tall * (wide ? 0.24 : beside === "right" ? -0.02 : 0.14);
+  const cy = (y[0] + y[1]) / 2 - far * tall * (wide ? 0.24 : beside === "right" ? -0.02 : beside === "left" ? 0.55 : 0.14);
   const cz = (z[0] + z[1]) / 2;
   const at = (i: 0 | 1 | 2) => right[i] * cx + up[i] * cy + away[i] * cz;
   const look: Vec3 = [at(0), at(1), at(2)];
