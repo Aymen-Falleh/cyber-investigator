@@ -29,8 +29,10 @@ MAX_LINES, MAX_SAMPLE = 20, 300
 PROGRESS_EVERY = 5000
 GAP = timedelta(hours=1)
 # Known from elsewhere, or of no use to a reader.
-_LABELS = {"EventID", "Channel", "Computer", "Hostname", "SourceName", "Provider_Name", "@timestamp",
-           "UtcTime", "RuleName", "SubjectLogonId", "Recovered"}  # fmt: skip
+_LABELS = {
+    "EventID", "Channel", "Computer", "Hostname", "SourceName", "Provider_Name", "@timestamp",
+    "UtcTime", "RuleName", "SubjectLogonId", "Recovered",
+}  # fmt: skip
 
 
 @dataclass(slots=True)

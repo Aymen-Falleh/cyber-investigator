@@ -1,5 +1,6 @@
 import gzip
 import io
+import tarfile
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -126,3 +127,28 @@ def test_syslog_without_a_year_is_never_in_the_future(read):
     now = datetime.now(UTC)
     assert all(e.time and (e.time - now).days <= 1 for e in events)
     assert now.year - events[0].time.year <= 1 and events[1].time.day == 29
+
+
+@pytest.mark.parametrize("mode", ["w", "w:gz"])
+def test_a_tar_from_a_server_is_read(read, mode):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode=mode) as archive:
+        for name, content in {"log/a.log": WEB, "log/b.log.1.gz": gzip.compress(WEB)}.items():
+            member = tarfile.TarInfo(name)
+            member.size = len(content)
+            archive.addfile(member, io.BytesIO(content))
+    events, origins = read(out.getvalue())
+    assert len(events) == 4 and origins.names == ["a.log", "b.log.1.gz"]
+
+
+def test_caddy_and_vercel_requests_are_web_events(read):
+    caddy = (
+        b'{"ts":1767225600.5,"request":{"client_ip":"203.0.113.9","method":"GET","host":"a.test",'
+        b'"uri":"/x?id=1","headers":{"User-Agent":["curl/8"]}},"status":404}\n'
+    )
+    vercel = b'{"timestamp":1767225601000,"requestMethod":"POST","requestPath":"/y","httpStatus":7}'
+    first, second = read(caddy + vercel)[0]
+    assert (first.kind, first.ip, first.host) == ("web", "203.0.113.9", "a.test")
+    assert first.fields["path"] == "/x" and first.fields["query"] == "id=1"
+    assert first.fields["agent"] == "curl/8" and first.time and first.time.year == 2026
+    assert (second.kind, second.fields["path"], second.fields["status"]) == ("web", "/y", 7)

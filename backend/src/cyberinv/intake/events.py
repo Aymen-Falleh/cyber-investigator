@@ -121,14 +121,21 @@ def _from_json(data: dict[str, Any], line: int, raw: str) -> Event:
         event.user = str(_pick(data, "User", "SubjectUserName", "TargetUserName"))
         event.ip = str(_pick(data, "SourceIp", "IpAddress"))
         return event
-    proxy = data.get("proxy") if isinstance(data.get("proxy"), dict) else {}
-    merged = {**data, **(proxy or {})}
-    status = _pick(merged, "statusCode", "responseStatusCode", "status")
-    path = _pick(merged, "path", "requestPath", "url")
+    # Vercel nests the request under "proxy", Caddy under "request".
+    nested = [data[name] for name in ("proxy", "request") if isinstance(data.get(name), dict)]
+    merged = dict(data)
+    for part in nested:
+        merged |= part
+    headers = merged.get("headers")
+    if isinstance(headers, dict) and headers.get("User-Agent"):
+        agent = headers["User-Agent"]
+        merged["user_agent"] = agent[0] if isinstance(agent, list) else agent
+    status = _pick(merged, "statusCode", "responseStatusCode", "httpStatus", "status")
+    path = _pick(merged, "path", "requestPath", "uri", "url")
     event = Event(line, "web" if path and status else "json", fields=dict(data), raw=raw)
-    event.time = parse_time(_pick(merged, "timestamp", "timestampInMs", "time", "@timestamp"))
+    event.time = parse_time(_pick(merged, "timestamp", "timestampInMs", "time", "@timestamp", "ts"))
     event.host = str(_pick(merged, "host", "domain", "service"))
-    event.ip = str(_pick(merged, "clientIp", "remote_addr", "ip"))
+    event.ip = str(_pick(merged, "clientIp", "client_ip", "remote_ip", "remote_addr", "ip"))
     if event.kind == "web":
         target, _, query = str(path).partition("?")
         code = int(status) if str(status).isdigit() else 0

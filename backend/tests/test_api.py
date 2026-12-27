@@ -52,6 +52,15 @@ def test_a_log_becomes_a_finished_case(client):
     assert len(lights) == 4 and lights[1] == 2  # one event, marked as serious
 
 
+def test_several_files_are_one_case(client):
+    files = [("file", ("web.log", LOG)), ("file", ("web.log", LOG))]
+    case = client.post("/api/cases", files=files).json()["id"]
+    story = follow(client, case)
+    assert story[0]["title"] == "2 logs" and story[0]["files"] == ["web.log", "2-web.log"]
+    clue = next(m for m in story if m["type"] == "clue")
+    assert (clue["file"], clue["row"]) == ("web.log", 1)
+
+
 def test_a_reloaded_page_continues_where_it_stopped(client):
     case = send(client, LOG).json()["id"]
     whole = follow(client, case)

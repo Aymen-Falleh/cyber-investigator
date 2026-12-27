@@ -1,7 +1,8 @@
-"""Open an uploaded log safely: text, .evtx, .gz, or a .zip with one or more of these inside."""
+"""Open an uploaded log safely: text, .evtx, .gz, or a .zip or .tar.gz with several inside."""
 
 import gzip
 import io
+import tarfile
 import tempfile
 import zipfile
 from collections.abc import Iterator
@@ -18,6 +19,8 @@ MAX_LINE = 1024 * 1024
 MAX_FILES = 30
 GZIP, ZIP = b"\x1f\x8b", b"PK\x03\x04"
 UTF16 = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}
+NOT_A_LOG = "This does not look like a log. Choose a text, .evtx, .gz, .zip or .tar.gz file."
+DAMAGED = (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError, RuntimeError)
 
 
 class BadLog(Exception):
@@ -54,8 +57,8 @@ def _text(file: IO[bytes], start: bytes, budget: _Budget) -> Iterator[str]:
 
 
 def _saved(file: IO[bytes], budget: _Budget, stack: ExitStack[bool | None]) -> Path:
-    """The .evtx reader needs a real file, so an archived one is unpacked first."""
-    copy = stack.enter_context(tempfile.NamedTemporaryFile(prefix="case-", suffix=".evtx"))
+    """Unpack to a file that deletes itself, for readers that need to jump around in it."""
+    copy = stack.enter_context(tempfile.NamedTemporaryFile(prefix="case-"))
     while chunk := file.read(1024 * 1024):
         budget.spend(len(chunk))
         copy.write(chunk)
@@ -79,42 +82,79 @@ def _lines(raw: IO[bytes], budget: _Budget, stack: ExitStack[bool | None]) -> It
     return _text(file, start, budget)
 
 
-def _members(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
-    def hidden(name: str) -> bool:  # macOS adds such files to every zip
-        return any(part.startswith((".", "__MACOSX")) for part in PurePosixPath(name).parts)
-
-    members = [i for i in archive.infolist() if not i.is_dir() and i.file_size]
-    members = [i for i in members if not hidden(i.filename)]
-    if len(members) > MAX_FILES:
-        raise BadLog(f"The zip has {len(members)} files. Choose the {MAX_FILES} most useful logs.")
-    return members
+def _wanted(name: str, size: int) -> bool:
+    """Leave out empty files and the hidden ones that macOS adds to every archive."""
+    parts = PurePosixPath(name).parts
+    return size > 0 and not any(p.startswith((".", "__MACOSX")) and p != "." for p in parts)
 
 
-def _names(members: list[zipfile.ZipInfo]) -> list[str]:
-    short = [PurePosixPath(i.filename).name for i in members]
-    return short if len(set(short)) == len(short) else [i.filename for i in members]
+def _names(full: list[str]) -> list[str]:
+    if len(full) > MAX_FILES:
+        raise BadLog(f"There are {len(full)} files. Choose the {MAX_FILES} most useful logs.")
+    short = [PurePosixPath(name).name for name in full]
+    return short if len(set(short)) == len(short) else full
+
+
+def _is_tar(raw: IO[bytes]) -> bool:
+    raw.seek(0)
+    try:
+        start = gzip.open(raw).read(512) if raw.read(2) == GZIP and not raw.seek(0) else b""
+        if not start:
+            raw.seek(0)
+            start = raw.read(512)
+    except (gzip.BadGzipFile, EOFError):
+        start = b""
+    raw.seek(0)
+    return start[257:262] == b"ustar"
+
+
+def _from_zip(path: Path, budget: _Budget, stack: ExitStack[bool | None]) -> Iterator[LogFile]:
+    archive = stack.enter_context(zipfile.ZipFile(path))
+    members = [i for i in archive.infolist() if _wanted(i.filename, i.file_size)]
+    for name, member in zip(_names([i.filename for i in members]), members, strict=True):
+        inside = stack.enter_context(archive.open(member))
+        if (lines := _lines(inside, budget, stack)) is not None:
+            yield LogFile(name, lines)
+
+
+def _from_tar(raw: IO[bytes], stack: ExitStack[bool | None]) -> Iterator[LogFile]:
+    """A tar can only be read from front to back, so its logs are unpacked first."""
+    unpacking, budget = _Budget(), _Budget()
+    archive = stack.enter_context(tarfile.open(fileobj=raw, mode="r:*"))
+    copies: list[tuple[str, Path]] = []
+    for member in archive:
+        if member.isreg() and _wanted(member.name, member.size):
+            inside = archive.extractfile(member)
+            if inside is not None and len(copies) <= MAX_FILES:
+                copies.append((member.name, _saved(inside, unpacking, stack)))
+    for name, (_, copy) in zip(_names([n for n, _ in copies]), copies, strict=True):
+        if (lines := _lines(stack.enter_context(copy.open("rb")), budget, stack)) is not None:
+            yield LogFile(name, lines)
 
 
 @contextmanager
 def open_logs(path: Path) -> Iterator[list[LogFile]]:
     """Give every log in the upload. Lines are read one at a time, never a whole file."""
-    budget, logs = _Budget(), []
+    budget = _Budget()
+    logs: list[LogFile] = []
     try:
         with ExitStack() as stack:
             raw = stack.enter_context(path.open("rb"))
             if raw.read(4) == ZIP:
-                archive = stack.enter_context(zipfile.ZipFile(path))
-                members = _members(archive)
-                for name, member in zip(_names(members), members, strict=True):
-                    inside = stack.enter_context(archive.open(member))
-                    if (lines := _lines(inside, budget, stack)) is not None:
-                        logs.append(LogFile(name, lines))
-            else:
-                raw.seek(0)
-                if (lines := _lines(raw, budget, stack)) is not None:
-                    logs.append(LogFile("", lines))
+                logs = list(_from_zip(path, budget, stack))
+            elif _is_tar(raw):
+                logs = list(_from_tar(raw, stack))
+            elif (lines := _lines(raw, budget, stack)) is not None:
+                logs = [LogFile("", lines)]
             if not logs:
-                raise BadLog("This does not look like a log. Choose a text, .evtx, .gz or .zip.")
+                raise BadLog(NOT_A_LOG)
             yield logs
-    except (zipfile.BadZipFile, gzip.BadGzipFile, EOFError, OSError, RuntimeError) as error:
+    except (
+        zipfile.BadZipFile,
+        tarfile.TarError,
+        gzip.BadGzipFile,
+        EOFError,
+        OSError,
+        RuntimeError,
+    ) as error:
         raise BadLog("The file is damaged or protected with a password.") from error
