@@ -90,6 +90,17 @@ RETURN t.id AS technique, t.name AS name,
           urls: has.source_urls + can.source_urls} END) WHERE x IS NOT NULL][..3] AS through
 """
 
+# What a reader wants to know who sees this item for the first time.
+ABOUT = """
+MATCH (n:Entity {id: $id})
+RETURN n.id AS id, n.kind AS kind, n.name AS name, n.url AS url, n.description AS description,
+       COUNT { (n)<-[:USES]-(:Group) } AS used_by, COUNT { (n)-[:USES]->(:Technique) } AS uses,
+       COLLECT { MATCH (m:Mitigation)-[:MITIGATES]->(n) WHERE m.id <> 'M1055'
+                 WITH m ORDER BY COUNT { (m)-[:MITIGATES]->() }, m.id LIMIT 3
+                 RETURN m {.name, .url} }
+         AS defences
+"""
+
 SEARCH = """
 MATCH (n)
   SEARCH n IN (FULLTEXT INDEX entity_text FOR $text LIMIT $limit) SCORE AS score
@@ -157,6 +168,10 @@ class Graph:
     def repair(self, weaknesses: Sequence[str]) -> list[Row]:
         """What the weakness is, how it is attacked, and the published fixes."""
         return self._read(REPAIR, weaknesses=list(weaknesses))
+
+    def about(self, item: str) -> Row | None:
+        rows = self._read(ABOUT, id=item)
+        return rows[0] if rows else None
 
     def paths(self, group: str, techniques: Sequence[str]) -> list[Row]:
         return self._read(PATHS, group=group, techniques=list(techniques))

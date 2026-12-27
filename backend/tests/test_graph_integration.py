@@ -63,3 +63,10 @@ def test_a_sentence_from_a_report_leads_to_the_technique(graph):
 def test_a_name_finds_its_own_item_first(graph):
     assert graph.search("Mimikatz")[0]["id"] == "S0002"
     assert graph.search("CWE-89")[0]["id"] == "CWE-89"
+
+
+def test_a_method_is_explained_with_its_page_and_defences(graph):
+    about = graph.about("T1003.001")
+    assert about["name"] == "LSASS Memory" and about["used_by"] > 10
+    assert about["url"].startswith("https://attack.mitre.org") and about["defences"]
+    assert graph.about("T0000") is None

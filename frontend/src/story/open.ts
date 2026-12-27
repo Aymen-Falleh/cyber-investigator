@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useClock } from "./clock";
 import { type Message, type Points, readPoints } from "./messages";
 import { buildTale } from "./tale";
+import type { Recording } from "./voice";
 
 export type Case = {
   id: string;
   live: boolean;
   messages: Message[];
   points: Points | null;
+  recording: Recording | null; // only recorded cases have a voice
   problem: string | null;
 };
 const LOST = "The connection to the app was lost. Check that it is still running, then try again.";
@@ -27,7 +29,7 @@ export function useCase() {
   const begin = useCallback((id: string, live: boolean) => {
     stop.current();
     useClock.getState().tell(null);
-    setFile({ id, live, messages: [], points: null, problem: null });
+    setFile({ id, live, messages: [], points: null, recording: null, problem: null });
     const change = (part: Partial<Case>) => setFile((c) => (c?.id === id ? { ...c, ...part } : c));
     return change;
   }, []);
@@ -36,11 +38,14 @@ export function useCase() {
     async (name: string) => {
       const change = begin(name, false);
       try {
-        const [said, lights] = await Promise.all([fetch(`/cases/${name}.json`), fetch(`/cases/${name}.bin`)]);
+        const [said, lights, voice] = await Promise.all(
+          [`/cases/${name}.json`, `/cases/${name}.bin`, `/voice/${name}.json`].map((url) => fetch(url)),
+        );
         if (!said.ok || !lights.ok) throw new Error();
         const [messages, points] = [(await said.json()) as Message[], readPoints(await lights.arrayBuffer())];
-        useClock.getState().tell(buildTale(messages));
-        change({ messages, points });
+        const recording = voice.ok ? ((await voice.json()) as Recording) : null;
+        useClock.getState().tell(buildTale(messages, recording ?? undefined));
+        change({ messages, points, recording });
       } catch {
         change({ problem: "The case could not be loaded. Check your connection, then reload the page." });
       }

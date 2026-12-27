@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import IO, Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Path as PathParam
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from cyberinv.config import get_settings
-from cyberinv.desk import Desk, Run
+from cyberinv.desk import Desk, NotReadyError, Run
 from cyberinv.intake.events import sniff
 from cyberinv.intake.files import MAX_UPLOAD, BadLog, open_logs
 from cyberinv.investigate.questions import MAX_QUESTIONS
@@ -161,6 +162,32 @@ async def ask(run: Annotated[Run, Depends(_run)], question: Question) -> list[Me
         for message in await run.questions.ask(question.text):
             run.say(message)
         return run.messages[start:]
+
+
+class Page(BaseModel):
+    name: str
+    url: str
+
+
+class About(Page):
+    id: str
+    kind: str
+    description: str
+    used_by: int  # known groups that do this, or use this
+    uses: int  # methods that this group or tool is known for
+    defences: list[Page]
+
+
+@app.get("/api/about/{item}")
+async def about(request: Request, item: Annotated[str, PathParam(max_length=40)]) -> About:
+    """Explain a method, group or tool in a few words, with its official page."""
+    try:
+        row = await request.app.state.desk.about(item)
+    except NotReadyError as error:
+        raise HTTPException(503, "The knowledge graph is still loading.") from error
+    if row is None:
+        raise HTTPException(404, "Nothing is known about this.")
+    return About(**row)
 
 
 @app.get("/api/cases/{case}/points")

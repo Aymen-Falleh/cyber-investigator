@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 import numpy as np
 from neo4j import Driver
-from neo4j.exceptions import DriverError, Neo4jError
+from neo4j.exceptions import DriverError, Neo4jError, TransientError
 
 from cyberinv.config import Settings
 from cyberinv.detect.sigma import SigmaDetector, own_rules
@@ -31,10 +31,10 @@ from cyberinv.investigate.case import Case, CaseBuilder
 from cyberinv.investigate.models import Models, providers
 from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import MESSAGE, Failed, Message, Reading, Scene
-from cyberinv.investigate.tools import Library
+from cyberinv.investigate.tools import Library, opening
 from cyberinv.investigate.web import Web
 from cyberinv.knowledge.embed import PROMPT, Embedder
-from cyberinv.knowledge.queries import Graph
+from cyberinv.knowledge.queries import Graph, Row
 from cyberinv.knowledge.snapshot import read as read_snapshot
 from cyberinv.knowledge.store import Vectors, connect, load, loaded_version
 
@@ -105,6 +105,10 @@ def scene(title: str, case: Case, board: Board) -> Scene:
     )
 
 
+class NotReadyError(Exception):
+    """The knowledge graph cannot answer at the moment."""
+
+
 class Desk:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -133,6 +137,16 @@ class Desk:
         except (DriverError, Neo4jError, OSError):
             return False
         return True
+
+    async def about(self, item: str) -> Row | None:
+        """One item of the knowledge graph, for a reader who has never heard of it."""
+        if not self.ready or self._library is None:
+            raise NotReadyError
+        try:
+            row = await asyncio.to_thread(self._library.graph.about, item)
+        except (DriverError, TransientError, OSError) as error:
+            raise NotReadyError from error
+        return row and {**row, "description": opening(row["description"])}
 
     def _start(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)

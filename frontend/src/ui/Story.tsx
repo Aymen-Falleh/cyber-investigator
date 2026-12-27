@@ -4,6 +4,7 @@ import { useClock } from "@/story/clock";
 import type { Message } from "@/story/messages";
 import { readable } from "@/story/names";
 import { beatAt, type Tale } from "@/story/tale";
+import { Explained } from "./Learn";
 import { distinct, nameOf, Proof } from "./Proof";
 
 const STAGES = {
@@ -42,30 +43,48 @@ function Card({ ids, tale }: { ids: string[]; tale: Tale }) {
   );
 }
 
-/** Groups and methods are explained by the pages behind them. */
-function idsFor(id: string, tale: Tale): string[] {
-  if (tale.clues.has(id) || tale.programs.has(id)) return [id];
-  return [...tale.sources.values()].filter((s) => s.title.includes(tale.byId.get(id)!.name)).map((s) => s.id);
-}
-
 export function Story({ tale }: { tale: Tale }) {
   const index = useClock((s) => beatAt(tale, s.t));
   const selected = useClock((s) => s.selected);
   const exploring = useClock((s) => s.exploring);
   const beat = tale.beats[index];
   const ready = useClock((s) => s.t >= beat.start + 1 || s.exploring);
-  const ids = selected ? idsFor(selected, tale) : exploring ? [] : beat.proof;
+  // A clue or a program is proven by the log. A method or a group is explained instead.
+  const star = selected ? tale.byId.get(selected) : null;
+  const topic = star && (star.tone === "method" || star.tone === "suspect") ? star : null;
+  const known = selected && (tale.clues.has(selected) || tale.programs.has(selected));
+  const ids = known ? [selected] : exploring ? [] : beat.proof;
   return (
     <>
       <p className="caption" key={beat.start} aria-live="polite" data-quiet={exploring}>
         {readable(beat.say, tale.scene)}
       </p>
-      {ready && ids.length > 0 && <Card key={ids.join()} ids={distinct(ids, tale).slice(0, 4)} tale={tale} />}
+      {topic && (
+        <aside className="proof" aria-label="Explanation">
+          <Explained key={topic.id} id={topic.id} title />
+          <p className="more">
+            <button type="button" onClick={() => useClock.getState().select(null)}>
+              Close
+            </button>
+          </p>
+        </aside>
+      )}
+      {!topic && ready && ids.length > 0 && <Card key={ids.join()} ids={distinct(ids, tale).slice(0, 4)} tale={tale} />}
     </>
   );
 }
 
-export function Controls({ tale, onFile, onLeave }: { tale: Tale; onFile: () => void; onLeave: () => void }) {
+export function Controls({
+  tale,
+  voice,
+  onFile,
+  onLeave,
+}: {
+  tale: Tale;
+  voice: { on: boolean; change: () => void } | null;
+  onFile: () => void;
+  onLeave: () => void;
+}) {
   const chapter = useClock((s) => tale.beats[beatAt(tale, s.t)].chapter);
   const playing = useClock((s) => s.playing);
   const exploring = useClock((s) => s.exploring);
@@ -79,13 +98,22 @@ export function Controls({ tale, onFile, onLeave }: { tale: Tale; onFile: () => 
       <ol>
         {tale.chapters.map((c, i) => (
           <li key={c.name}>
-            <button type="button" aria-current={i === chapter ? "step" : undefined} onClick={() => goTo(c.start + 0.01)}>
+            <button
+              type="button"
+              aria-current={i === chapter ? "step" : undefined}
+              onClick={() => goTo(c.start + 0.01)}
+            >
               <span>{c.name}</span>
               <Progress start={c.start} length={c.length} />
             </button>
           </li>
         ))}
       </ol>
+      {voice && (
+        <button type="button" className="plain" aria-pressed={voice.on} onClick={voice.change}>
+          Voice
+        </button>
+      )}
       <button type="button" className="plain" aria-pressed={exploring} onClick={() => explore(!exploring)}>
         Look around
       </button>

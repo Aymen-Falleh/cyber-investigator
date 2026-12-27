@@ -3,11 +3,15 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useClock } from "@/story/clock";
 import { useCase } from "@/story/open";
+import { useVoice } from "@/story/voice";
 import { CaseFile } from "./CaseFile";
 import { Opening } from "./Opening";
 import { Controls, doing, Story } from "./Story";
+import { Voice } from "./Voice";
 
-const Night = dynamic(() => import("@/scene/Night").then((m) => m.Night), { ssr: false });
+const Night = dynamic(() => import("@/scene/Night").then((m) => m.Night), {
+  ssr: false,
+});
 const SAMPLES = { shop: "A hacked web shop", apt29: "A company network" };
 const FIRST = "apt29"; // its lights are the sky behind the opening screen
 
@@ -28,6 +32,7 @@ export function Theatre() {
   const [begun, setBegun] = useState(false);
   const [reading, setReading] = useState(false);
   const still = useStill();
+  const [voice, changeVoice] = useVoice();
   const tale = useClock((s) => s.tale);
   const ended = useClock((s) => !!s.tale?.finished && s.t >= s.tale.length);
   const waiting = useClock((s) => !!file?.live && !s.tale?.finished && s.t >= (s.tale?.length ?? 0));
@@ -83,7 +88,9 @@ export function Theatre() {
   return (
     <main data-begun={begun} data-reading={reading}>
       <div className="sky">
-        {file?.points && tale && <Night key={file.id} points={file.points} tale={tale} still={still} opening={!begun} />}
+        {file?.points && tale && (
+          <Night key={file.id} points={file.points} tale={tale} still={still} opening={!begun} />
+        )}
       </div>
       <p className="mark">CyberInvestigator</p>
       {!begun || failed ? (
@@ -103,12 +110,20 @@ export function Theatre() {
       ) : (
         <>
           {tale && !reading && <Story tale={tale} />}
+          {tale && voice && file?.recording && <Voice tale={tale} recording={file.recording} />}
           {waiting && file && (
             <p className="doing" role="status" data-early={!tale}>
               {doing(file.messages)}
             </p>
           )}
-          {tale && <Controls tale={tale} onFile={() => setReading(true)} onLeave={leave} />}
+          {tale && (
+            <Controls
+              tale={tale}
+              onFile={() => setReading(true)}
+              onLeave={leave}
+              voice={file?.recording ? { on: voice, change: changeVoice } : null}
+            />
+          )}
           {tale?.finished && reading && (
             <CaseFile
               tale={tale}

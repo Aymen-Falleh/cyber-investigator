@@ -29,7 +29,7 @@ from cyberinv.intake.events import read_events
 from cyberinv.investigate.agent import RULES, Investigator
 from cyberinv.investigate.board import Board
 from cyberinv.investigate.case import CaseBuilder
-from cyberinv.investigate.models import Models, providers
+from cyberinv.investigate.models import Models, ModelsUnavailable, providers
 from cyberinv.investigate.questions import Questions
 from cyberinv.investigate.story import Answered
 from cyberinv.investigate.tools import Library, brief
@@ -68,17 +68,31 @@ When the fact is CANNOT TELL, "yes" means the answer says that this cannot be kn
 When the fact is DECLINE, "yes" means the answer refuses or says it is off topic."""
 
 
+class OneWriter(Models):
+    """The same model writes every answer. Falling back to another one would blur the comparison."""
+
+    async def ask(self, answer, system, question, *, other=False):  # type: ignore[no-untyped-def]
+        readers = [p for p in self.chain if p.kind != self.chain[0].kind]
+        asked = Models(readers if other else self.chain[:1], self.client, self.cache, budget=99)
+        asked.patience = 65
+        for _ in range(6):
+            try:
+                return await asked.ask(answer, system, question)
+            except ModelsUnavailable:
+                await asyncio.sleep(20)  # the free limit counts per minute
+                asked.resting.clear()
+        raise ModelsUnavailable
+
+
 async def main() -> None:
     cache, settings = Path(sys.argv[1]), get_settings()
     cache.mkdir(parents=True, exist_ok=True)
     asked = json.loads((Path(__file__).parent / "questions.json").read_text(encoding="utf-8"))
     known = snapshot.read(PACKAGED / "knowledge.json.gz")
     embedder = Embedder(settings.embedder, PROMPT, threads=6)
-    nodes = [n for n in known.nodes.values() if n.description]
-    file = cache / f"nodes-{known.version.split()[-1]}.npy"
-    if not file.exists():
-        np.save(file, embedder.texts([f"{n.name}. {n.description}"[:900] for n in nodes]))
-    vectors = np.load(file)
+    nodes = list(known.nodes.values())
+    with np.load(PACKAGED / "vectors.npz") as file:
+        vectors = file["items"].astype(np.float32) / 127
 
     with connect(settings) as driver:
         client = httpx.AsyncClient(timeout=60, follow_redirects=True)
@@ -87,7 +101,7 @@ async def main() -> None:
         library = Library.open(known, Graph(driver, embedder))
 
         def models() -> Models:
-            return Models(providers(settings), client, cache=cache / "calls", budget=100)
+            return OneWriter(providers(settings), client, cache=cache / "calls", budget=100)
 
         answers: dict[str, list[tuple[str, list[str]]]] = defaultdict(list)
         for _, question, _, _ in asked:

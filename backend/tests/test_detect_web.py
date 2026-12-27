@@ -171,3 +171,10 @@ def test_normal_browsing_is_not_counting_through_records():
     assert not rules(*[hit(f"/orders/{n}", ip=f"203.0.113.{n}") for n in range(1, 60)])
     assert not rules(*[hit(f"/news?page={n}", second=n) for n in range(1, 60)])
     assert not rules(*[hit(f"/orders/{n}", status=404, second=n) for n in range(1, 25)])
+
+
+def test_ordinary_visitors_of_the_lab_raise_nothing():
+    with gzip.open(Path(__file__).parent / "data" / "lab.log.gz", "rt") as log:
+        calm = [line for line in log if line.startswith("proxy") and "172.31.77.66" not in line]
+    assert len(calm) > 500
+    assert not list(detect_web(read_events(calm)))
