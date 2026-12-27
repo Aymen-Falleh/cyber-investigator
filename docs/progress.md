@@ -7,16 +7,16 @@ The live checklist. The reasoning behind it is in [plan.md](plan.md).
 Each milestone = branch → small commits → PR → green checks → merge. Update its docs in the same PR.
 
 ### 0. Foundations
-- [ ] `git init`, private repo, MIT licence, `.gitignore`, `.env.example`; confirm `.env` is ignored
+- [x] `git init`, private repo, MIT licence, `.gitignore`, `.env.example`; confirm `.env` is ignored
 - [ ] Folders: `backend/`, `frontend/`, `data/`, `evals/`, `demo/`, `docs/`; `Makefile`, Compose, health checks
-- [ ] CI with lint, types, backend tests, frontend tests and build as parallel jobs; secret scan
+- [x] CI with lint, types, backend tests, frontend tests and build as parallel jobs; secret scan
 - [ ] Check real Gemini and Groq limits and pick current models (Groq measured; Gemini pending)
 - **Done when:** `docker compose up` shows a healthy page and CI is green
 
 ### 1. Prove the risky parts first
-- [ ] Run Sigma rules on APT29 day 1 and compare with the published attack steps: how many are detected, how much noise remains
+- [x] Run Sigma rules on APT29 day 1 and compare with the published attack steps: how many are detected, how much noise remains
 - [ ] Extract 3 CISA advisories and check quality by hand
-- [ ] 3D prototype with 100k points and 40 nodes on this PC
+- [x] 3D prototype with 100k points and 40 nodes on this PC (196,081 points: 60 fps at 1440x810, integrated graphics)
 - **Gate:** if Sigma finds too little, add a few documented rules of our own, tuned on day 1 only. If 3D is slow, reduce points before design work starts
 
 ### 2. Knowledge graph

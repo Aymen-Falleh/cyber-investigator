@@ -1,0 +1,46 @@
+"use client";
+import { PerformanceMonitor } from "@react-three/drei";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import { useState } from "react";
+import type { Points } from "@/story/case";
+import { useClock } from "@/story/clock";
+import type { Sky } from "@/story/layout";
+import { Camera } from "./Camera";
+import { COLOURS } from "./colours";
+import { Constellation } from "./Constellation";
+import { Lights } from "./Lights";
+
+function Ticker() {
+  // A long pause, such as a hidden tab, must not make the story jump.
+  useFrame((_, delta) => useClock.getState().tick(Math.min(delta, 0.1)), -1);
+  return null;
+}
+
+export function Night({ points, sky, still }: { points: Points; sky: Sky; still: boolean }) {
+  const [quality, setQuality] = useState(1);
+  return (
+    <Canvas
+      dpr={[0.75, 0.75 + quality * 0.75]}
+      camera={{ fov: 42, near: 0.1, far: 220, position: [4, 46, 44] }}
+      gl={{ antialias: false, powerPreference: "high-performance" }}
+      onPointerMissed={() => useClock.getState().select(null)}
+      aria-hidden
+    >
+      <color attach="background" args={[COLOURS.night]} />
+      <PerformanceMonitor
+        onDecline={() => setQuality((q) => Math.max(0, q - 0.34))}
+        flipflops={3}
+        onFallback={() => setQuality(0)}
+      />
+      <Ticker />
+      <Camera still={still} />
+      <Lights points={points} still={still} />
+      <Constellation sky={sky} still={still} />
+      <EffectComposer multisampling={0}>
+        <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.62} luminanceSmoothing={0.2} levels={5} />
+        <Vignette offset={0.22} darkness={0.72} />
+      </EffectComposer>
+    </Canvas>
+  );
+}

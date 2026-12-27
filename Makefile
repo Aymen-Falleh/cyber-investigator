@@ -13,4 +13,4 @@ check-backend:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q -m "not integration"
 
 check-frontend:
-	cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
+	cd frontend && npm run lint && npx --no-install tsc --noEmit && npm test && npm run build
