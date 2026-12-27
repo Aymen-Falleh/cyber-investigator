@@ -1,4 +1,5 @@
 /** The film, shot by shot. `start` and `at` run in the page, where stage.js and the app live. */
+export const CASE = "apt29";
 export const SHOTS = [
   {
     name: "the question",
@@ -12,17 +13,17 @@ export const SHOTS = [
   },
   {
     name: "the scene",
-    seconds: 5.2,
+    seconds: 7.2,
     start: () => (stage.cut(), stage.goTo("things happened", 0.6)),
   },
   {
     name: "the noise goes out",
-    seconds: 5.4,
+    seconds: 6.4,
     start: () => (stage.cut(), stage.goTo("ordinary")),
   },
   {
     name: "follow the light",
-    seconds: 9.5,
+    seconds: 9,
     speed: 1.3,
     start: () => (stage.cut(), stage.goTo("One program opens another")),
   },

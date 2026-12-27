@@ -16,6 +16,7 @@ Kind = Literal["windows", "web", "auth", "json", "text"]
 
 MAX_LINE = 256 * 1024
 SNIFF_LINES = 200
+SIGN_INS = {4624, 4625, 4768, 4771, 4776}  # Windows events
 
 
 @dataclass(slots=True)
@@ -28,11 +29,13 @@ class Event:
     ip: str = ""
     fields: dict[str, Any] = field(default_factory=dict)
     raw: str = ""
+    source: int = 0  # which of the uploaded files
 
 
 _ACCESS = re.compile(
-    r'^(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<time>[^\]]+)\] "(?P<request>(?:[^"\\]|\\.)*)" '
-    r"(?P<status>\d{3}) (?P<size>\d+|-)"
+    # A visitor chooses the user name, and it may contain spaces.
+    r'^(?P<ip>\S+) \S+ (?P<user>.*?) \[(?P<time>[^\]]{5,40})\] "(?P<request>(?:[^"\\]|\\.)*)" '
+    r"(?P<status>\d{3}) (?P<size>\d{1,18}|-)"
     r'(?: "(?P<referer>(?:[^"\\]|\\.)*)" "(?P<agent>(?:[^"\\]|\\.)*)")?'
 )
 _UVICORN = re.compile(
@@ -109,17 +112,21 @@ def _request_fields(request: str, status: str) -> dict[str, Any]:
 
 def _pick(data: dict[str, Any], *names: str) -> Any:
     for name in names:
-        if data.get(name) not in (None, ""):
+        if data.get(name) not in (None, "", "-"):
             return data[name]
     return ""
 
 
 def _from_json(data: dict[str, Any], line: int, raw: str) -> Event:
     if "EventID" in data and ("Channel" in data or "SourceName" in data):
+        if re.fullmatch(r"\d{1,5}", str(data["EventID"])):
+            data["EventID"] = int(data["EventID"])  # some programs export it as text
         event = Event(line, "windows", fields=data, raw=raw)
         event.time = parse_time(_pick(data, "@timestamp", "UtcTime", "TimeCreated", "EventTime"))
         event.host = str(_pick(data, "Hostname", "Computer"))
-        event.user = str(_pick(data, "User", "SubjectUserName", "TargetUserName"))
+        # For a sign-in, the subject is the computer itself. The target is who signs in.
+        names = ("User", "SubjectUserName", "TargetUserName")
+        event.user = str(_pick(data, *(names[::-1] if data["EventID"] in SIGN_INS else names)))
         event.ip = str(_pick(data, "SourceIp", "IpAddress"))
         return event
     # Vercel nests the request under "proxy", Caddy under "request".
@@ -139,13 +146,14 @@ def _from_json(data: dict[str, Any], line: int, raw: str) -> Event:
     event.ip = str(_pick(merged, "clientIp", "client_ip", "remote_ip", "remote_addr", "ip"))
     if event.kind == "web":
         target, _, query = str(path).partition("?")
-        code = int(status) if str(status).isdigit() else 0
+        code = int(status) if re.fullmatch(r"[0-9]{1,3}", str(status)) else 0
         event.fields |= {
             "method": str(_pick(merged, "method", "requestMethod")),
             "path": target,
             "query": query or str(merged.get("query", "")),
             "status": code,
             "agent": str(_pick(merged, "userAgent", "user_agent", "requestUserAgent")),
+            "referer": str(_pick(merged, "referer", "referrer", "requestReferrer")),
         }
     return event
 
@@ -167,7 +175,7 @@ def parse_line(text: str, line: int) -> Event | None:
     if body.startswith("{"):
         try:
             data = json.loads(body)
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):  # also numbers with thousands of digits
             data = None
         if isinstance(data, dict):
             if isinstance(data.get("log"), str) and "stream" in data:  # Docker's json-file

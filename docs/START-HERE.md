@@ -51,6 +51,7 @@ Diagrams are in [architecture](architecture.md), the reasons for each choice in 
 |---|---|
 | `make up` / `make down` | start / stop, keeping the graph |
 | `make check` | lint, types, tests and build, both sides at once |
+| `make smoke` | install from nothing, without keys, and solve one case. Needs port 8090 free |
 | `make lab` | attack the deliberately weak shop and save `lab.log`, see [lab](../lab/README.md) |
 | `docker compose logs app` | what the app says |
 

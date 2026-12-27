@@ -66,6 +66,9 @@ class Result:
     sources: list[str] = field(default_factory=list)
 
 
+BEFORE = {"TA0042", "TA0043"}  # building up resources, and looking at the victim from outside
+
+
 @dataclass(frozen=True, slots=True)
 class Library:
     """Shared knowledge, loaded once when the app starts."""
@@ -75,6 +78,7 @@ class Library:
     ranker: GroupRanker
     forecaster: Forecaster
     names: dict[str, str]
+    early: set[str]  # steps before a break-in, which leave nothing in the logs of the victim
 
     @classmethod
     def open(cls, knowledge: Knowledge, graph: Graph) -> "Library":
@@ -86,7 +90,12 @@ class Library:
             for name in (node.name, *node.aliases)
             if len(name) >= 4
         }
-        return cls(knowledge, graph, ranker, Forecaster(ranker), names)
+        purposes: dict[str, set[str]] = {}
+        for edge in knowledge.edges:
+            if edge.kind == "SERVES":
+                purposes.setdefault(edge.start, set()).add(edge.end)
+        early = {step for step, served in purposes.items() if served <= BEFORE}
+        return cls(knowledge, graph, ranker, Forecaster(ranker), names, early)
 
     def name(self, key: str) -> str:
         node = self.knowledge.nodes.get(key)
@@ -224,8 +233,11 @@ class Tools:
 
     def next_steps(self) -> Result:
         """Steps worth checking for, given what was seen."""
-        result, lines = Result("No suggestion."), []
-        for step in self.library.forecaster.next_steps(self.techniques, limit=6):
+        result = Result("No suggestion.")
+        lines: list[str] = []
+        for step in self.library.forecaster.next_steps(self.techniques, limit=12):
+            if step.technique in self.library.early or len(lines) == 6:
+                continue  # preparations happen on the intruder's own computers
             node = self.library.knowledge.nodes[step.technique]
             source = self._page(step.technique, node.description)
             self.board.facts[source] |= set(step.groups)

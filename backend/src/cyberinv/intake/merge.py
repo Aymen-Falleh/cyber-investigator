@@ -43,6 +43,7 @@ def read_logs(logs: list[LogFile], origins: Origins) -> Iterator[Event]:
         # A line without a time, or with an earlier one, stays behind the line before it.
         last = _START
         for event in read_events(log.lines):
+            event.source = index
             last = max(last, event.time or last)
             yield last, index, event
 

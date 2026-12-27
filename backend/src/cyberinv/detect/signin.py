@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 
 from cyberinv.detect.web import GUESS_LIMIT, GUESS_WINDOW, MAX_EXAMPLES, Finding, _Window
-from cyberinv.intake.events import Event
+from cyberinv.intake.events import SIGN_INS, Event
 
 FAILED = re.compile(
     r"^(?:Failed (?:password|publickey)|Invalid user|Connection closed by .*preauth)"
@@ -13,19 +13,18 @@ ACCEPTED = re.compile(r"^Accepted (\S+) for ")
 NEW_USER = re.compile(r"^new user: name=(?P<name>[^,\s]+)")
 NEW_ADMIN = re.compile(r"^add '(?P<name>[^']+)' to (?:shadow )?group '(?:sudo|wheel|admin|docker)'")
 
+ADMIN_WORK = ("new-user", "new-admin")  # happens on healthy servers too, so it proves little alone
 SPRAY_USERS = 5  # one address failing for this many accounts is trying a password on everyone
-WINDOWS_SIGNIN = {4624, 4625, 4768, 4771, 4776}
 WRONG_PASSWORD = {"0x6", "0x18", "0xc000006a", "0xc0000064", "0xc000006d"}  # or unknown account
 
 
 class SigninDetector:
     def __init__(self) -> None:
-        self._found: dict[tuple[str, str], Finding] = {}
+        self._found: dict[tuple[str, str, str, str], Finding] = {}
         self._guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
-        self._guessing: set[str] = set()
 
-    def _add(self, finding: Finding) -> None:
-        known = self._found.setdefault((finding.ip, finding.rule), finding)
+    def _add(self, finding: Finding, account: str = "") -> None:
+        known = self._found.setdefault((finding.ip, finding.rule, finding.host, account), finding)
         if known is not finding:
             known.count += finding.count
             known.lines.extend(finding.lines[: max(0, MAX_EXAMPLES - len(known.lines))])
@@ -33,33 +32,32 @@ class SigninDetector:
     def _guess(self, event: Event, ip: str) -> None:
         window = self._guesses[ip]
         many = window.add(event)
-        if not many and len(window.seen) < SPRAY_USERS:
+        users = window.accounts
+        if not many and users < SPRAY_USERS:
             return
-        users = {e.user.lower() for e in window.seen if e.user}
-        if not many and len(users) < SPRAY_USERS:
-            return
-        fresh = [event] if ip in self._guessing else list(window.seen)
-        self._guessing.add(ip)
+        fresh = [event] if window.recent(event) else list(window.seen)
+        window.reached = event
         lines = [e.line for e in fresh][:MAX_EXAMPLES]
         self._add(
             Finding(
                 "signin-guessing",
                 "Password guessing on the server",
-                ("T1110.003",) if len(users) >= SPRAY_USERS else ("T1110",),
+                ("T1110.003",) if users >= SPRAY_USERS else ("T1110",),
                 "CWE-307",
                 "attempt",
                 lines,
                 ip,
-                f"{len(window.seen)} failed sign-ins for {len(users) or 1} account(s) "
-                "within 5 minutes.",
+                f"{len(window.seen)} failed sign-ins for {users or 1} account(s) "
+                + ("within 5 minutes." if event.time else "in a row."),
                 len(fresh),
+                event.host,
             )
         )
 
     def _windows(self, event: Event) -> tuple[str, str]:
         """Say whether a Windows event is a failed or a good sign-in, and from which address."""
         fields = event.fields
-        if fields.get("EventID") not in WINDOWS_SIGNIN:
+        if fields.get("EventID") not in SIGN_INS:
             return "", ""
         user = str(fields.get("TargetUserName") or "")
         address = str(fields.get("IpAddress") or fields.get("Workstation") or "")
@@ -88,7 +86,8 @@ class SigninDetector:
             return
         if result == "failed" and ip:
             self._guess(event, ip)
-        elif result == "good" and ip in self._guessing:
+        elif result == "good" and self._guesses[ip].recent(event):
+            self._guesses[ip].succeeded(event)
             self._add(
                 Finding(
                     "signin-guessed",
@@ -99,6 +98,7 @@ class SigninDetector:
                     [event.line],
                     ip,
                     "A sign-in succeeded from the address that was guessing.",
+                    host=event.host,
                 )
             )
         elif match := NEW_USER.match(message):
@@ -112,7 +112,9 @@ class SigninDetector:
                     [event.line],
                     "",
                     f"Account {match['name']}. Normal if you made it.",
-                )
+                    host=event.host,
+                ),
+                match["name"],
             )
         elif match := NEW_ADMIN.match(message):
             self._add(
@@ -125,7 +127,9 @@ class SigninDetector:
                     [event.line],
                     "",
                     f"Account {match['name']}. Normal if you did it.",
-                )
+                    host=event.host,
+                ),
+                match["name"],
             )
 
     @property

@@ -165,3 +165,8 @@ def test_a_full_disk_is_not_blamed_on_the_file(tmp_path, monkeypatch):
     monkeypatch.setattr(files, "_lines", full)
     with pytest.raises(files.BadLog, match="no space left"), files.open_logs(path):
         pass
+
+
+def test_a_damaged_windows_log_is_not_called_empty(read):
+    with pytest.raises(BadLog, match="damaged"):
+        read(SAMPLE[:4096] + bytes(9000))

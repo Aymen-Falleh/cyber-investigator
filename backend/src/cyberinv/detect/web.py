@@ -6,7 +6,7 @@ An access log can never prove success on its own: that is why the level is "poss
 """
 
 import re
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -15,6 +15,7 @@ from typing import Literal
 from urllib.parse import unquote_plus
 
 from cyberinv.intake.events import Event
+from cyberinv.intake.redact import internal
 
 Outcome = Literal["attempt", "possible"]
 
@@ -30,6 +31,7 @@ class Finding:
     ip: str = ""
     reason: str = ""
     count: int = 1
+    host: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,7 @@ RULES = (
         "sql-injection",
         "Database injection",
         r"\bunion\b[\s/*()]+(?:all\s+)?select\b|['\"]\s*(?:or|and)\s+['\"\d(].{0,30}?(?:=|like)"
-        r"|\b(?:sleep|benchmark|pg_sleep|waitfor\s+delay)\s*[('\s]\s*['\d]|information_schema"
+        r"|\b(?:sleep|benchmark|pg_sleep|waitfor\s+delay)\s{0,9}[('\s]\s{0,9}['\d]|information_schema"
         r"|;\s*(?:drop|insert|update|delete)\s+(?:table|into|from|\w+\s+set)\b"
         r"|\b(?:and|or)\s+\d+\s*=\s*\d+",
         EXPLOIT,
@@ -117,22 +119,30 @@ SCANNERS = re.compile(
     r"sqlmap|nikto|nuclei|wpscan|dirbuster|gobuster|feroxbuster|ffuf|masscan|zgrab|acunetix|nessus",
     re.I,
 )
+# Log4Shell is mostly sent in headers, often written in pieces: ${${lower:j}ndi:...}
+HEADER_CODE = re.compile(r"\$\{(?:jndi:|\$\{|\w+:.{0,20}\$\{)", re.I)
+WORDPRESS = re.compile(r"/wp-login\.php$", re.I)
 LOGIN = re.compile(r"/(?:login|signin|sign-in|auth|token|wp-login\.php|session)s?/?$", re.I)
 
 GUESS_LIMIT, GUESS_WINDOW = 10, timedelta(minutes=5)
+GUESS_FADES = timedelta(hours=1)  # a sign-in later than this has nothing to do with it
+MAX_TARGET = 16 * 1024  # servers refuse longer addresses, and patterns get slow on them
 MISS_LIMIT, MISS_WINDOW = 30, timedelta(minutes=5)
 MAX_EXAMPLES = 20
 # A record number in an address: /orders/1007 or ?user_id=1007. Page numbers are left out.
 RECORD = re.compile(
-    r"(?:/|[?&](?:\w*id|user|account|order|invoice|customer|doc\w*|file)=)(\d+)(?=$|[/?&])", re.I
+    r"(?:/|[?&](?:\w*id|user|account|order|invoice|customer|doc\w*|file)=)(\d{1,18})(?=$|[/?&])",
+    re.I,
 )
 WALK_LIMIT, WALKS_KEPT, IDS_KEPT = 20, 20_000, 500
+REQUESTS_KEPT = 20_000  # per server, to recognise a proxy
+FAILED = (400, 401, 403, 422, 429)
 PER_VISITOR = ("password-guessing", "password-guessed", "path-guessing", "record-walk")
 
 
 def _private(address: str) -> bool:
     try:
-        return ip_address(address).is_private
+        return internal(ip_address(address))
     except ValueError:
         return False
 
@@ -144,7 +154,7 @@ def decode(text: str) -> str:
         if plain == text:
             break
         text = plain
-    return re.sub(r"/\*.*?\*/", " ", text)
+    return re.sub(r"/\*.*?\*/", " ", text) if "*/" in text else text
 
 
 @dataclass
@@ -154,12 +164,42 @@ class _Window:
     limit: int
     span: timedelta
     seen: deque[Event] = field(default_factory=deque)
+    users: Counter[str] = field(default_factory=Counter)
+    reached: Event | None = None  # the last time the limit was reached
 
     def add(self, event: Event) -> bool:
         self.seen.append(event)
-        while event.time and self.seen[0].time and event.time - self.seen[0].time > self.span:
-            self.seen.popleft()
+        self.users[event.user.lower()] += 1
+        while self._old(self.seen[0], event):
+            gone = self.seen.popleft().user.lower()
+            self.users[gone] -= 1
+            if not self.users[gone]:
+                del self.users[gone]
         return len(self.seen) >= self.limit
+
+    def _old(self, first: Event, event: Event) -> bool:
+        if event.time and first.time:
+            return event.time - first.time > self.span
+        return len(self.seen) > 10 * self.limit  # no times: keep a fixed number
+
+    @property
+    def accounts(self) -> int:
+        return len(self.users) - ("" in self.users)
+
+    def recent(self, event: Event) -> bool:
+        """Whether the limit was reached shortly before this event."""
+        if self.reached is None:
+            return False
+        if event.time and self.reached.time:
+            return event.time - self.reached.time <= GUESS_FADES
+        return True
+
+    def succeeded(self, event: Event) -> None:
+        """Without times, only failures in a row count. A success starts a new row."""
+        if not event.time:
+            self.seen.clear()
+            self.users.clear()
+            self.reached = None
 
 
 def _outcome(rule: Rule, event: Event) -> tuple[Outcome, str]:
@@ -177,15 +217,16 @@ class WebDetector:
     """Feed it events one at a time, then read the findings."""
 
     def __init__(self) -> None:
-        self._found: dict[tuple[str, str, str], Finding] = {}
+        self._found: dict[tuple[str, str, str, str], Finding] = {}
         self._guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
         self._misses: dict[str, _Window] = defaultdict(lambda: _Window(MISS_LIMIT, MISS_WINDOW))
-        self._guessing: set[str] = set()
-        self._walks: dict[tuple[str, str], dict[int, int]] = {}  # record number -> line
-        self._clients: dict[str, set[str]] = defaultdict(set)  # who each server talked to
+        self._walks: dict[tuple[str, str, str], dict[int, int]] = {}  # record number -> line
+        # A server is one computer name in one of the files.
+        self._clients: dict[tuple[int, str], set[str]] = defaultdict(set)
+        self._requests: dict[tuple[int, str], set[int]] = defaultdict(set)
 
     def _add(self, finding: Finding) -> None:
-        key = (finding.ip, finding.rule, finding.outcome)
+        key = (finding.ip, finding.rule, finding.outcome, finding.host)
         if (known := self._found.get(key)) is None:
             self._found[key] = finding
             return
@@ -196,9 +237,13 @@ class WebDetector:
         if event.kind != "web":
             return
         fields, ip = event.fields, event.ip
-        self._clients[event.host].add(ip)
+        server = (event.source, event.host)
+        self._clients[server].add(ip)
         path, status = str(fields.get("path", "")), int(fields.get("status", 0))
-        target = decode(f"{path}?{fields.get('query', '')}".rstrip("?"))
+        whole = f"{path}?{fields.get('query', '')}".rstrip("?")
+        if len(self._requests[server]) < REQUESTS_KEPT:
+            self._requests[server].add(hash(whole))
+        target = decode(whole[:MAX_TARGET])
         for rule in RULES:
             if rule.pattern.search(target):
                 outcome, reason = _outcome(rule, event)
@@ -212,8 +257,24 @@ class WebDetector:
                         [event.line],
                         ip,
                         reason,
+                        host=event.host,
                     )
                 )
+        headers = f"{fields.get('agent', '')} {fields.get('referer', '')}"[:MAX_TARGET]
+        if HEADER_CODE.search(decode(headers)):
+            self._add(
+                Finding(
+                    "header-injection",
+                    "Code hidden in the details of a request",
+                    EXPLOIT,
+                    "",
+                    "attempt",
+                    [event.line],
+                    ip,
+                    "Old versions of Log4j run such text. This log cannot show whether it ran.",
+                    host=event.host,
+                )
+            )
         if tool := SCANNERS.search(str(fields.get("agent", ""))):
             self._add(
                 Finding(
@@ -225,15 +286,19 @@ class WebDetector:
                     [event.line],
                     ip,
                     f"It called itself {tool[0].lower()}.",
+                    host=event.host,
                 )
             )
 
         if LOGIN.search(path) and fields.get("method") in ("POST", ""):
-            if status in (400, 401, 403, 422, 429):
-                window = self._guesses[ip]
+            window = self._guesses[ip]
+            # WordPress shows the form again (200) after a wrong password, and moves on after a
+            # right one.
+            wrong = status in ((200, 401, 403, 429) if WORDPRESS.search(path) else FAILED)
+            if wrong:
                 if window.add(event):
-                    fresh = window.seen if ip not in self._guessing else [event]
-                    self._guessing.add(ip)
+                    fresh = [event] if window.recent(event) else list(window.seen)
+                    window.reached = event
                     self._add(
                         Finding(
                             "password-guessing",
@@ -243,11 +308,13 @@ class WebDetector:
                             "attempt",
                             [e.line for e in fresh][:MAX_EXAMPLES],
                             ip,
-                            f"{GUESS_LIMIT} or more failed sign-ins within 5 minutes.",
+                            f"{GUESS_LIMIT} or more failed sign-ins "
+                            + ("within 5 minutes." if event.time else "in a row."),
                             len(fresh),
+                            event.host,
                         )
                     )
-            elif 200 <= status < 400 and ip in self._guessing:
+            elif 200 <= status < 400 and window.recent(event):
                 self._add(
                     Finding(
                         "password-guessed",
@@ -258,8 +325,11 @@ class WebDetector:
                         [event.line],
                         ip,
                         "A sign-in succeeded from the address that was guessing.",
+                        host=event.host,
                     )
                 )
+            if 200 <= status < 400 and not wrong:
+                window.succeeded(event)
         if 200 <= status < 300:
             self._walk(event, target)
         if status == 404:
@@ -274,18 +344,21 @@ class WebDetector:
                         "attempt",
                         [e.line for e in window.seen][:MAX_EXAMPLES],
                         ip,
-                        f"{MISS_LIMIT} missing pages requested within 5 minutes.",
+                        f"{MISS_LIMIT} missing pages requested"
+                        + (" within 5 minutes." if event.time else "."),
                         len(window.seen),
+                        event.host,
                     )
                 )
                 window.seen.clear()
+                window.users.clear()
 
     def _walk(self, event: Event, target: str) -> None:
         """One visitor opening record after record. Each request alone looks normal."""
         if not (found := RECORD.search(target)):
             return
         shape = f"{target[: found.start(1)]}*{target[found.end(1) :]}"
-        key = (event.ip, shape)
+        key = (event.ip, event.host, shape)
         if key not in self._walks and len(self._walks) >= WALKS_KEPT:
             return
         seen = self._walks.setdefault(key, {})
@@ -299,10 +372,12 @@ class WebDetector:
         if len(seen) == WALK_LIMIT and max(seen) - min(seen) < 3 * WALK_LIMIT:
             self._add(
                 Finding("record-walk", "Reading records one by one", ("T1213",), "CWE-639",
-                        "attempt", lines, event.ip, reason, len(seen))
+                        "attempt", lines, event.ip, reason, len(seen), event.host)
             )  # fmt: skip
-        elif len(seen) > WALK_LIMIT and (event.ip, "record-walk", "attempt") in self._found:
-            self._found[event.ip, "record-walk", "attempt"].count += 1
+        elif len(seen) > WALK_LIMIT:
+            known = self._found.get((event.ip, "record-walk", "attempt", event.host))
+            if known:
+                known.count += 1
 
     @property
     def size(self) -> int:
@@ -311,6 +386,12 @@ class WebDetector:
     def findings(self) -> list[Finding]:
         """Grouped by address, rule and outcome, in order of first appearance."""
         proxies = self._proxies()
+        shared = {next(iter(ips)) for ips in self._clients.values() if len(ips) == 1}
+        for finding in self._found.values():
+            if finding.rule == "password-guessed" and finding.ip in shared and _private(finding.ip):
+                # Perhaps a proxy. Then this is every visitor together, and proves little.
+                finding.outcome = "attempt"
+                finding.reason += " Every request came from it, so it may stand for many people."
         # A search engine also counts through pages. It matters when the same visitor broke in.
         broke_in = {f.ip for f in self._found.values() if f.outcome == "possible"}
         for finding in self._found.values():
@@ -331,12 +412,23 @@ class WebDetector:
         Behind Nginx an app sees one visitor: Nginx. When the log of Nginx is here too, it has
         the same requests with the real addresses, so the app's copy would count them twice.
         """
-        servers = self._clients.values()
-        busy = set().union(*(ips for ips in servers if len(ips) > 1))
-        if not busy:
-            return set()
-        alone = {next(iter(ips)) for ips in servers if len(ips) == 1}
-        return {ip for ip in alone - busy if _private(ip)}
+        busy = {ip for ips in self._clients.values() if len(ips) > 1 for ip in ips}
+        proxies = set()
+        for server, ips in self._clients.items():
+            [ip, *more] = ips
+            if more or ip in busy or not _private(ip):
+                continue
+            elsewhere = [
+                requests
+                for other, requests in self._requests.items()
+                if len(self._clients[other]) > 1
+            ]
+            own = self._requests[server]
+            passed_on = sum(any(r in requests for requests in elsewhere) for r in own)
+            # Not all of them: a health check, for example, only reaches the app.
+            if passed_on * 2 >= len(own) and elsewhere:
+                proxies.add(ip)
+        return proxies
 
 
 def detect_web(events: Iterable[Event]) -> Iterator[Finding]:

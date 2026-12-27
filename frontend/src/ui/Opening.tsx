@@ -57,7 +57,7 @@ export function Opening({
   const error = wrong ?? problem;
   return (
     <>
-    <section className="opening" data-over={over}>
+    <section className="opening" data-over={over} inert={guide}>
       <h1>{over ? "Let go to start." : "Was I hacked?"}</h1>
       <p>
         Give me a log. I read every line, test each theory, and show you the proof: what happened, what
@@ -85,7 +85,7 @@ export function Opening({
       <p className="solved">
         Or watch a solved case:
         {Object.entries(samples).map(([name, title]) => (
-          <button key={name} type="button" onClick={() => onSample(name)}>
+          <button key={name} type="button" disabled={sending} onClick={() => onSample(name)}>
             {title}
           </button>
         ))}

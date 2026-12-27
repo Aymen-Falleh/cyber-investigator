@@ -126,6 +126,7 @@ class Web:
     def __init__(self, searxng: str, client: httpx.AsyncClient, limit: int = 5) -> None:
         self._searxng, self._client = searxng.rstrip("/"), client
         self.left = limit
+        self.down = False  # the last search got no answer
 
     async def research(self, question: str, *, site: str = "", pages: int = 3) -> list[Page]:
         """Search once, open the most trusted results, and keep those with a fitting quote."""
@@ -154,7 +155,9 @@ class Web:
             )
             reply.raise_for_status()
             results = reply.json().get("results", [])
+            self.down = False
         except (httpx.HTTPError, ValueError):
+            self.down = True
             return []
         return [(r.get("title", ""), r["url"]) for r in results[:15] if r.get("url")]
 

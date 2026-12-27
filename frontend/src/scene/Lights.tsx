@@ -51,7 +51,7 @@ export function Lights({ points, still }: { points: Points; still: boolean }) {
   const material = useRef<THREE.ShaderMaterial>(null);
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(placePoints(points), 3));
+    g.setAttribute("position", new THREE.BufferAttribute(points.places ?? placePoints(points), 3));
     g.setAttribute("level", new THREE.BufferAttribute(Float32Array.from(points.level), 1));
     g.setAttribute("moment", new THREE.BufferAttribute(points.time, 1));
     const seeds = new Float32Array(points.count);

@@ -34,6 +34,17 @@ export function Theatre() {
   const [reading, setReading] = useState(false);
   const still = useStill();
   const [flat, setFlat] = useState(false);
+  const noMap = flat || !!file?.dark;
+  const [done, setDone] = useState<Set<string>>(new Set()); // kept while the reader visits the map
+  const tick = useCallback(
+    (text: string) =>
+      setDone((old) => {
+        const next = new Set(old);
+        if (!next.delete(text)) next.add(text);
+        return next;
+      }),
+    [],
+  );
   const [voice, changeVoice] = useVoice();
   const tale = useClock((s) => s.tale);
   const ended = useClock((s) => !!s.tale?.finished && s.t >= s.tale.length);
@@ -41,6 +52,7 @@ export function Theatre() {
 
   const start = useCallback(() => {
     setBegun(true);
+    setDone(new Set());
     setReading(false);
     useClock.setState({ playing: true });
   }, []);
@@ -74,8 +86,10 @@ export function Theatre() {
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (!begun || reading || (e.target as HTMLElement).closest("button, a, input, summary")) return;
+      if (!begun || reading || e.altKey || e.ctrlKey || e.metaKey) return;
       const { toggle, step, explore, exploring } = useClock.getState();
+      const busy = (e.target as HTMLElement).closest("button, a, input, summary");
+      if (busy && e.key !== "Escape") return;
       if (e.key === " ") toggle();
       else if (e.key === "ArrowRight") step(1);
       else if (e.key === "ArrowLeft") step(-1);
@@ -87,12 +101,24 @@ export function Theatre() {
     return () => removeEventListener("keydown", keys);
   }, [begun, reading]);
 
-  const failed = file?.problem && file.live;
+  useEffect(() => {
+    // Without this, a file dropped during a story would replace the page.
+    const keep = (e: DragEvent) => e.preventDefault();
+    addEventListener("dragover", keep);
+    addEventListener("drop", keep);
+    return () => {
+      removeEventListener("dragover", keep);
+      removeEventListener("drop", keep);
+    };
+  }, []);
+
+  const failed = !!file?.problem;
+  const early = file?.live && !tale && !failed;
   return (
     <main data-begun={begun} data-reading={reading}>
       <div className="sky">
-        {flat && tale && <NoNight opening={!begun} />}
-        {!flat && file?.points && tale && (
+        {noMap && tale && <NoNight opening={!begun} lost={!flat} />}
+        {!noMap && file?.points && tale && (
           <Night
             key={file.id}
             points={file.points}
@@ -109,7 +135,7 @@ export function Theatre() {
           problem={file?.problem ?? null}
           samples={SAMPLES}
           onSample={(name) => {
-            if (file?.id !== name) void replay(name);
+            if (file?.id !== name || file.problem) void replay(name);
             start();
           }}
           onLog={async (logs) => {
@@ -123,14 +149,26 @@ export function Theatre() {
           {tale && !reading && <Story tale={tale} />}
           {tale && voice && file?.recording && <Voice tale={tale} recording={file.recording} />}
           {waiting && file && (
-            <p className="doing" role="status" data-early={!tale}>
+            // The count of lines changes many times a second, so it is not read aloud.
+            <p
+              className="doing"
+              aria-live={file.messages.at(-1)?.type === "reading" ? "off" : "polite"}
+              data-early={!tale}
+            >
               {doing(file.messages)}
             </p>
+          )}
+          {early && (
+            <nav className="controls" aria-label="Story">
+              <button type="button" className="plain" onClick={leave}>
+                Leave
+              </button>
+            </nav>
           )}
           {tale && (
             <Controls
               tale={tale}
-              map={!flat}
+              map={!noMap}
               onFile={() => setReading(true)}
               onLeave={leave}
               voice={file?.recording ? { on: voice, change: changeVoice } : null}
@@ -139,6 +177,8 @@ export function Theatre() {
           {tale?.finished && reading && (
             <CaseFile
               tale={tale}
+              done={done}
+              onDone={tick}
               onClose={() => setReading(false)}
               onLeave={leave}
               onAsk={file?.live ? ask : undefined}

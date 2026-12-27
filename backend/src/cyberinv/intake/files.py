@@ -6,6 +6,7 @@ import io
 import tarfile
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -50,7 +51,8 @@ class _Budget:
 
 def _text(file: IO[bytes], start: bytes, budget: _Budget) -> Iterator[str]:
     if encoding := UTF16.get(start[:2]):  # PowerShell saves text this way by default
-        for text in io.TextIOWrapper(file, encoding, "replace"):
+        reader = io.TextIOWrapper(file, encoding, "replace")
+        while text := reader.readline(MAX_LINE):  # a file can be one endless line
             budget.spend(len(text) * 2)
             yield text.lstrip("\ufeff")
         return
@@ -105,7 +107,7 @@ def _is_tar(raw: IO[bytes]) -> bool:
         if not start:
             raw.seek(0)
             start = raw.read(512)
-    except (gzip.BadGzipFile, EOFError):
+    except (gzip.BadGzipFile, zlib.error, EOFError):
         start = b""
     raw.seek(0)
     return start[257:262] == b"ustar"
@@ -160,6 +162,7 @@ def open_logs(path: Path) -> Iterator[list[LogFile]]:
         zipfile.BadZipFile,
         tarfile.TarError,
         gzip.BadGzipFile,
+        zlib.error,
         EOFError,
         RuntimeError,
     ) as error:

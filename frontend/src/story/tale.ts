@@ -206,12 +206,17 @@ export function buildTale(messages: Message[], recording = NO_VOICE): Tale | nul
   const places = placePrograms(programs);
   const shown = new Set(programs.map((p) => p.id));
   // A short list is shown whole, so the smaller clues of a small case are seen too.
-  const alone = (serious.length && clues.length > 8 ? serious : clues)
+  const worth = serious.length && clues.length > 8 ? serious : clues;
+  const alone = worth
     .filter((c) => !shown.has(c.process))
     .sort((a, b) => Number(b.weight === "strong") - Number(a.weight === "strong"))
     .slice(0, programs.length ? 8 : 14)
     .sort((a, b) => a.lines[0] - b.lines[0]);
-  const hostOf = (c: Clue) => Math.max(0, scene.hosts.indexOf(c.host));
+  const told = alone.length + worth.filter((c) => shown.has(c.process)).length;
+  const which =
+    told < worth.length ? `The ${count(told)} most serious of ${count(worth.length)} clues` : many(told, "clue");
+  // A log that names no computer has its own place on the map, after the named ones.
+  const hostOf = (c: Clue) => (c.host ? Math.max(0, scene.hosts.indexOf(c.host)) : scene.hosts.length);
   type Step = { id: string; host: number; line: number };
   const steps: Step[] = [
     ...programs.map((p) => ({ id: p.id, host: p.host, line: p.line })),
@@ -237,7 +242,7 @@ export function buildTale(messages: Message[], recording = NO_VOICE): Tale | nul
           ? `The trail continues on ${computer(scene, host)}.`
           : programs.length > 2
             ? "One program opens another, and each does a little more. Follow the light."
-            : `${sentence(many(alone.length, "clue"))}, in the order ${alone.length === 1 ? "it was" : "they were"} left behind.`;
+            : `${sentence(which)}, in the order ${told === 1 ? "it was" : "they were"} left behind.`;
       const focus = here.map((s) => position.get(s.id)!);
       beat(say, { length, focus, turn: n % 2 ? 0.22 : -0.12, tilt: 0.2 });
     });
@@ -304,15 +309,17 @@ export function buildTale(messages: Message[], recording = NO_VOICE): Tale | nul
 
     // 4. The checks, each one a real question the investigator asked
     const questions = new Map(of("check").map((c) => [c.number, c]));
-    let compared = 0;
+    const compared = new Set<string>(); // a model that stops halfway can ask the same twice
     let looked = 0;
     const checks: { ask: string; result: Checked; group?: Theory; report?: boolean }[] = [];
     const nameIn = (id: string, names: Record<string, string>) => names[id] ?? groups.find((g) => g.names[id])?.names[id] ?? id;
     for (const result of of("checked")) {
       const check = questions.get(result.number);
       const group = groups.find((g) => check?.tool === "compare_group" && check.about[0] === g.id);
-      if (group && compared < MAX_COMPARISONS && compared++ >= 0) checks.push({ ask: "", result, group });
-      else if (check?.tool.startsWith("search_") && result.sources.length && looked < 2 && looked++ >= 0)
+      if (group && compared.size < MAX_COMPARISONS && !compared.has(group.id)) {
+        compared.add(group.id);
+        checks.push({ ask: "", result, group });
+      } else if (check?.tool.startsWith("search_") && result.sources.length && looked < 2 && looked++ >= 0)
         checks.push({
           ask: check.question.replace(/(?:the method )?(T\d{4}(?:\.\d{3})?)/g, (_, id) => `“${nameIn(id, result.names)}”`),
           result,
@@ -329,7 +336,7 @@ export function buildTale(messages: Message[], recording = NO_VOICE): Tale | nul
         const focus = [group.id, ...own].map((id) => tale.byId.get(id)!.position);
         beat(`${group.name} is known for ${count(group.shared.length)} of these ${count(total)} methods. That proves little.`, {
           focus,
-          turn: -0.15 + compared * 0.05,
+          turn: -0.15 + compared.size * 0.05,
           tilt: 0.16,
         });
       } else {

@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     gemini_models: list[str] = ["gemini-3.5-flash-lite", "gemini-3.6-flash"]
     groq_models: list[str] = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
     searxng_url: str = ""
+    # Names in the address bar under which the app may be used.
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "::1"]
     static_dir: Path = Path("static")
     data_dir: Path = Path("data")
     embedder: Path = Path("embedder")  # folder with the ONNX model, filled by the Dockerfile

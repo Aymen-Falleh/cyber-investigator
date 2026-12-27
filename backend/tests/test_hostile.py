@@ -43,7 +43,10 @@ class Obedient:
                                     "supports": [], "contradicts": []}
                                    for reason in (LINKED, BLAMING)]}  # fmt: skip
         elif "readings" in fields:
-            answer = {"readings": []}  # the second reader was tricked as well
+            # the second reader was tricked as well
+            answer = {
+                "readings": [{"number": n, "holds": "yes", "problem": ""} for n in range(1, 60)]
+            }
         elif "corrections" in fields:
             answer = {"corrections": [{"number": n, "text": LINKED} for n in range(1, 40)]}
         elif "sentences" in fields:

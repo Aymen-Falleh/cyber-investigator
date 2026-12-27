@@ -12,7 +12,7 @@ export function canDraw(): boolean {
 }
 
 /** Takes the place of the map. The story, its proof and the case file work without it. */
-export function NoNight({ opening }: { opening: boolean }) {
+export function NoNight({ opening, lost }: { opening: boolean; lost: boolean }) {
   useEffect(() => {
     let last = performance.now();
     let frame = requestAnimationFrame(function tick(now) {
@@ -26,8 +26,14 @@ export function NoNight({ opening }: { opening: boolean }) {
   if (opening) return null;
   return (
     <p className="no-map">
-      This browser cannot draw the 3D map. The story and the case file work without it. To see the map, turn on hardware
-      acceleration in the browser settings, or open the page in another browser.
+      {lost ? (
+        "The lights of the map could not be loaded. The story and the case file work without them."
+      ) : (
+        <>
+          This browser cannot draw the 3D map. The story and the case file work without it. To see the map, turn on
+          hardware acceleration in the browser settings, or open the page in another browser.
+        </>
+      )}
     </p>
   );
 }

@@ -28,7 +28,7 @@ def client(monkeypatch):
     for name in ("GEMINI_API_KEY", "GROQ_API_KEY"):
         monkeypatch.setenv(name, "")
     get_settings.cache_clear()
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         yield client
     get_settings.cache_clear()
 
@@ -165,7 +165,7 @@ def test_a_start_that_fails_is_reported_instead_of_waiting_forever(monkeypatch):
 
     monkeypatch.setattr(Desk, "_prepare", fail)
     get_settings.cache_clear()
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         story = follow(client, send(client, LOG).json()["id"])
         assert story[-1]["type"] == "failed" and "docker compose logs app" in story[-1]["reason"]
     get_settings.cache_clear()

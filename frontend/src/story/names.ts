@@ -15,8 +15,11 @@ export function seenAs(name: string): string | null {
 
 /** What to call a computer. A live case has the real name, a recording only an alias. */
 export function computer(scene: Scene, place: number): string {
+  if (scene.hosts.length && place >= scene.hosts.length) return "a computer that the log does not name";
   const name = scene.hosts[place] ?? "";
-  return !name || /^HOST-\d+$/.test(name) ? `computer ${place + 1}` : name.split(".")[0];
+  if (!name || /^HOST-\d+$/.test(name)) return `computer ${place + 1}`;
+  const address = /^[\d.]+$/.test(name) || name.includes(":");
+  return address ? name : name.split(".")[0];
 }
 
 /** Replaced names such as HOST-4 say nothing to a reader, so number the computers instead. */

@@ -94,7 +94,8 @@ def scripted(claims, verdict="fits", refuse="", fix="", group="G0001"):
         elif "readings" in fields:
             asked = body["contents"][0]["parts"][0]["text"]
             wrong = [n for n in range(1, 9) if refuse and f"{n}. {refuse}" in asked]
-            answer = {"readings": [{"number": n, "holds": "no", "problem": "x"} for n in wrong]}
+            answer = {"readings": [{"number": n, "holds": "no" if n in wrong else "yes",
+                                    "problem": "x"} for n in range(1, 60)]}  # fmt: skip
         elif "corrections" in fields:
             answer = {"corrections": [{"number": 1, "text": fix}] if fix else []}
         else:
@@ -136,6 +137,13 @@ async def test_a_second_reader_can_refuse_what_the_proof_does_not_show():
     assert "customer" not in " ".join(c.text for c in strict["claim"])
 
 
+async def test_every_promised_question_is_answered_when_the_model_forgets_some():
+    story = await investigate(LONG_ATTACK, scripted([]))
+    assert {c.section for c in story["claim"]} == {"happened", "resembles", "next", "do"}
+    assert any(c.section == "do" and c.priority == "later" for c in story["claim"])
+    assert story["finished"][0].models
+
+
 async def test_a_failed_sentence_is_corrected_in_place():
     claims = [{"section": "happened", "text": "They copied it all.", "proof": ["E1"],
                "priority": "now"}]  # fmt: skip
@@ -149,7 +157,7 @@ async def test_a_failed_sentence_is_corrected_in_place():
 
 
 async def test_a_second_reader_never_costs_the_user_the_advice():
-    claims = [{"section": "do", "text": "Update the site.", "proof": ["E1"], "priority": "now"},
+    claims = [{"section": "do", "text": "Update the site.", "proof": ["S1"], "priority": "now"},
               {"section": "happened", "text": "They took it all.", "proof": ["E1"],
                "priority": "now"}]  # fmt: skip
     story = await investigate(ATTACK, scripted(claims, refuse="They took"))
@@ -213,7 +221,7 @@ class Pages:
     """Stands in for the web reader."""
 
     def __init__(self, *pages):
-        self.pages, self.left, self.asked = list(pages), 5, []
+        self.pages, self.left, self.asked, self.down = list(pages), 5, [], False
 
     async def research(self, question, *, site="", pages=3):
         self.asked.append(question)
@@ -232,17 +240,24 @@ UNKNOWN = Page("Some blog", "https://blog.test/a", "Turn everything off", 2)
 
 async def test_a_similar_report_is_shown_but_never_as_the_same_attack():
     story = await with_web(Pages(GOOD), [])
-    [claim] = [m for m in story if m.type == "claim" and "published a report" in m.text]
+    [claim] = [m for m in story if m.type == "claim" and "described similar methods" in m.text]
     assert "cisa.gov" in claim.text and "not that it is the same" in claim.text
     [source] = [m for m in story if m.type == "source" and m.id == claim.proof[0]]
     assert source.url == GOOD.url and "</web>" not in source.quote
+
+
+async def test_a_search_without_answer_is_admitted():
+    web = Pages()
+    web.down = True
+    story = await with_web(web, [])
+    assert any("did not answer" in limit for limit in story[-1].limits)
 
 
 async def test_one_unverified_site_is_not_enough():
     advice = {"section": "do", "text": "Turn it off.", "proof": ["S1"], "priority": "now"}
     story = await with_web(Pages(UNKNOWN), [advice])
     texts = [m.text for m in story if m.type == "claim"]
-    assert "Turn it off." not in texts and not any("published a report" in t for t in texts)
+    assert "Turn it off." not in texts and not any("described similar methods" in t for t in texts)
 
 
 async def test_the_repair_plan_is_ordered_and_leaves_out_products_nobody_mentioned():
@@ -266,3 +281,9 @@ async def test_a_lone_alert_is_not_called_a_break_in():
     story = [m async for m in Investigator(Board(case), library(False), None).run()]
     assert story[-1].type == "finished" and story[-1].answer == "not-enough"
     assert [c.priority for c in story if c.type == "claim" and c.section == "do"] == ["now", "soon"]
+
+
+async def test_a_file_that_cannot_be_read_is_never_called_clean():
+    story = await investigate(["PID USER COMMAND", "1 root python shop.py", "7 root sh"])
+    assert story["finished"][0].answer == "not-enough"
+    assert "cannot read" in story["finished"][0].summary

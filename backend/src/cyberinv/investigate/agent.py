@@ -340,6 +340,10 @@ class Investigator:
                 summary = opening.text
             if not any(claim.section == "happened" for claim in kept):
                 kept.append(opening)
+            # Four questions are promised an answer. A model sometimes leaves one out.
+            for section, tool in (("next", "next_steps"), ("do", "defences")):
+                if not any(claim.section == section for claim in kept):
+                    kept += self._from_graph(state, section, tool, limit=3)
         except ModelsUnavailable:
             kept, answer = self._plain_report(state), "probably"
             summary = "The log shows signs of an attack. This report was written without a model."
@@ -390,15 +394,15 @@ class Investigator:
 
     def _reported(self) -> list[Claim]:
         """Reports to read next. Whether they describe the same attack is left open."""
-        return [
-            Claim(
-                section="resembles",
-                text=f"{self.board.sources[key].publisher} published a report on similar methods. "
-                "It shows what others did, not that it is the same attack.",
-                proof=(key,),
-            )
-            for key in self.related[:2]
-        ]
+        keys = tuple(self.related[:2])
+        if not keys:
+            return []
+        who = " and ".join(dict.fromkeys(self.board.sources[key].publisher for key in keys))
+        text = (
+            f"{who} described similar methods. "
+            "That shows what others did, not that it is the same attack."
+        )
+        return [Claim(section="resembles", text=text, proof=keys)]
 
     def _measured(self, verdict: TheoryJudged) -> TheoryJudged:
         """A model may reject a group, but only a clear lead allows it to say one fits."""
@@ -521,16 +525,19 @@ class Investigator:
             f"{n}. {c.text}\n{self._proof_text(c)}" for n, c in enumerate(facts, start=1)
         )
         try:
-            reply = await self.models.ask(
+            # A report that nobody checked is worse than one that comes a minute later.
+            reply = await self.models.ask_patiently(
                 Readings, READER, f"Judge every sentence by number.\n\n{listed}", other=True
             )
         except ModelsUnavailable:
             self.unread = True
             return kept, problems
-        for reading in reply.readings:
-            if 1 <= reading.number <= len(facts) and reading.holds != "yes":
-                why = brief(reading.problem, 200) or "its proof does not show this"
-                claim = facts[reading.number - 1]
+        read = {reading.number: reading for reading in reply.readings}
+        for number, claim in enumerate(facts, start=1):
+            reading = read.get(number)
+            if reading is None or reading.holds != "yes":  # a sentence nobody read is not proven
+                why = reading and brief(reading.problem, 200)
+                why = why or "its proof does not show this"
                 log.info("doubted, %s: %s %s", why, claim.text, claim.proof)
                 problems.append((claim, why))
         failed = [claim for claim, _ in problems]
@@ -582,6 +589,19 @@ class Investigator:
         )
 
     def _no_sign(self, tell: Any) -> None:
+        if self._unreadable():
+            tell(
+                Finished(
+                    answer="not-enough",
+                    summary="Most of this file is in a format I cannot read, so I cannot tell. "
+                    "Please send the log itself, such as the access log of your site.",
+                    unknown=["What the unreadable lines say."],
+                    dropped=0,
+                    models=[],
+                    limits=self._limits(),
+                )
+            )
+            return
         tried = [c for c in self.board.case.clues if c.weight == "weak"]
         for clue in tried[:6]:
             tell(Claim(section="happened", text=f"{clue.title}: tried, no sign it worked.",
@@ -607,19 +627,41 @@ class Investigator:
         only_requests = set(case.kinds) <= {"web", "text"}
         return "probably" if answer == "yes" and only_requests else answer
 
+    def _unreadable(self) -> bool:
+        return self.board.case.kinds.get("text", 0) > self.board.case.events / 2
+
     def _limits(self) -> list[str]:
         case, limits = self.board.case, []
         for start, end in case.gaps[:3]:
-            limits.append(f"Nothing was logged from {start:%d %b %H:%M} to {end:%H:%M} UTC.")
-        if case.kinds.get("text", 0) > case.events / 2:
+            day = "%d %b %H:%M" if end.date() != start.date() else "%H:%M"
+            limits.append(f"Nothing was logged from {start:%d %b %H:%M} to {end:{day}} UTC.")
+        if self._unreadable():
             limits.append("More than half of the lines are in a format that was not recognised.")
-        if set(case.kinds) <= {"web", "text"}:
+        if "web" in case.kinds and set(case.kinds) <= {"web", "text"}:
             limits.append("A web log shows requests, not what happened inside the server.")
         if self.tools.web is None:
             limits.append("Live web search was off, so only the built-in knowledge was used.")
+        elif self.tools.web.down:
+            limits.append("Live web search did not answer, so recent reports may be missing.")
         if self.unread:
             limits.append("No second model was available to check the sentences against the proof.")
         return limits
+
+    def _from_graph(self, state: State, section: str, tool: str, limit: int) -> list[Claim]:
+        """What a tool found, said by code. For when a model did not say it, or not well enough."""
+        noted = next((n for n in state["notes"] if n.startswith(tool)), "")
+        found = [s for s in self.board.sources.values() if f"[{s.id}]" in noted][:limit]
+        claims = []
+        for source in found:
+            name = re.sub(r" \([A-Z]+-?[\d.]+\)$", "", source.title)
+            if section == "next":
+                text = f"Look for signs of this in your other logs: {name}."
+                claims.append(Claim(section="next", text=text, proof=(source.id,)))
+            else:
+                claims.append(
+                    Claim(section="do", text=f"{name}.", proof=(source.id,), priority="later")
+                )
+        return [claim for claim in claims if self.board.problem(claim) is None]
 
     def _plain_report(self, state: State) -> list[Claim]:
         strong = [c for c in self.board.case.clues if c.weight == "strong"]
@@ -628,17 +670,7 @@ class Investigator:
             Claim(section="happened", text=f"{c.title}.", proof=(c.id,)) for c in serious[:10]
         ]
         for section, tool in (("do", "defences"), ("do", "repair"), ("next", "next_steps")):
-            for source in self.board.sources.values():
-                noted = next((n for n in state["notes"] if n.startswith(tool)), "")
-                if f"[{source.id}]" in noted and len(claims) < 24:
-                    claims.append(
-                        Claim(
-                            section="do" if section == "do" else "next",
-                            text=f"{source.title}.",
-                            proof=(source.id,),
-                            priority="soon" if section == "do" else None,
-                        )
-                    )
+            claims += self._from_graph(state, section, tool, limit=6)
         return [claim for claim in claims if self.board.problem(claim) is None]
 
     # Prompts
