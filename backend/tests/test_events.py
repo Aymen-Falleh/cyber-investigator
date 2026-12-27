@@ -58,11 +58,8 @@ def test_vercel_export():
 
 
 def test_ssh():
-    e = parse_line(
-        "Dec 27 10:00:01 web1 sshd[99]: Failed password for invalid user joe from 203.0.113.9 port 1",
-    )
-        1,
-    )
+    message = "Failed password for invalid user joe from 203.0.113.9 port 1"
+    e = parse_line(f"Dec 27 10:00:01 web1 sshd[99]: {message}", 1)
     assert (e.kind, e.host, e.user, e.ip) == ("auth", "web1", "joe", "203.0.113.9")
 
 
