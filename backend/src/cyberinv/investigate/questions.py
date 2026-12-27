@@ -25,7 +25,8 @@ The report is finished. Now answer one question from the person whose system thi
 - Answer in the language of the question, in plain words, with 1 to 5 short sentences.
 - Say the answer first, starting with yes or no when that is the question.
   Then the reason, then what to do, if that helps.
-- A sentence about this case needs the ids of clues or programs. General advice needs S ids.
+- A sentence about this case needs the ids of clues or programs. Advice needs an A id, when the
+  report already says it, or an S id. When asked what to do, start with A1.
 - If the log cannot show the answer, set cannot_tell and use the sentences to say what it does show.
 - If a fact is missing here, fill look_up with general words, never with names from the log.
 - Do not help to attack or hack back. Say that the police or CISA can help instead.
@@ -47,8 +48,14 @@ class Questions:
     def __init__(self, investigator: Investigator, story: list[Message]) -> None:
         self.investigator = investigator
         self.asked = 0
+        claims = [m for m in story if isinstance(m, Claim)]
+        advice = [c for c in claims if c.section == "do"]
+        actions = {f"A{n}": claim for n, claim in enumerate(advice, start=1)}
+        investigator.board.actions = actions
         self._report = "\n".join(
-            f"- {m.text} [{', '.join(m.proof)}]" for m in story if isinstance(m, Claim)
+            [f"- {c.text} [{', '.join(c.proof)}]" for c in claims if c.section != "do"]
+            + ["What to do, in this order:"]
+            + [f"- {c.text} [{key}]" for key, c in actions.items()]
         )
         self._repairs = "\n".join(
             f"- {m.action} {' '.join(m.steps)} Instead of: {m.before} write: {m.after} "
@@ -83,7 +90,7 @@ class Questions:
 
         claims = [self._claim(sentence) for sentence in reply.sentences[:6]]
         kept, _ = await who.examine(claims)
-        kept.sort(key=claims.index)
+        kept = [self._plain(claim) for claim in sorted(kept, key=claims.index)]
         result = reply.result if kept else "cannot_tell"
         self._before.append(f"Question: {asked}\nAnswer: {' '.join(c.text for c in kept)}")
         messages: list[Message] = []
@@ -92,8 +99,14 @@ class Questions:
 
     def _claim(self, sentence: Sentence) -> Claim:
         proof = tuple(dict.fromkeys(sentence.proof))
-        about_log = any(not p.startswith("S") for p in proof)
-        return Claim(section="happened" if about_log else "do", text=sentence.text, proof=proof)
+        advice = any(p.startswith("A") for p in proof) or all(p.startswith("S") for p in proof)
+        return Claim(section="do" if advice else "happened", text=sentence.text, proof=proof)
+
+    def _plain(self, claim: Claim) -> Claim:
+        """The reader sees the proof behind an action, not our number for it."""
+        actions = self.investigator.board.actions
+        proof = [q for p in claim.proof for q in (actions[p].proof if p in actions else (p,))]
+        return claim.model_copy(update={"proof": tuple(dict.fromkeys(proof))})
 
     async def _reply(self, question: str, found: str) -> Reply:
         who = self.investigator
@@ -101,7 +114,7 @@ class Questions:
             raise ModelsUnavailable
         repairs = self._repairs or "none"
         sources = "\n".join(who.board.show(key) for key in list(who.board.sources)[-60:])
-        return await who.models.ask(
+        return await who.models.ask_patiently(
             Reply,
             GUIDE,
             f"{who.evidence()}\n\nThe report:\n{self._report}"

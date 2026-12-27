@@ -37,6 +37,7 @@ class Board:
     sources: dict[str, SourceFound] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)  # group or tool name -> id
     facts: dict[str, set[str]] = field(default_factory=dict)  # source id -> ids it speaks about
+    actions: dict[str, Claim] = field(default_factory=dict)  # advice of the finished report
     unverified: set[str] = field(default_factory=set)  # sources from sites nobody vouches for
 
     numbers: dict[str, str] = field(default_factory=dict)  # process id in the log -> P id
@@ -84,6 +85,9 @@ class Board:
             return ids, f"{clue.title} {clue.sample} {clue.why}"
         if exhibit := self.exhibits.get(proof):
             return set(), f"{exhibit.name} {exhibit.command}"
+        if action := self.actions.get(proof):
+            known = [self._covers(p) for p in action.proof]
+            return set().union(*(ids for ids, _ in known)), action.text
         source = self.sources[proof]
         return self.facts[proof], f"{source.title} {source.quote}"
 
@@ -94,11 +98,14 @@ class Board:
             return f"{proof} (log, {clue.count} times{place}): {clue.title}. {clue.sample}"
         if exhibit := self.exhibits.get(proof):
             return f"{proof} (program start in the log): {exhibit.name} {exhibit.command}"
+        if action := self.actions.get(proof):
+            return f"{proof} (advice of the report): {action.text}"
         source = self.sources[proof]
         return f"{proof} (published source): {source.title}. {source.quote}"
 
     def exists(self, proof: str) -> bool:
-        return bool(self.case.clue(proof) or proof in self.exhibits or proof in self.sources)
+        known = (self.exhibits, self.sources, self.actions)
+        return bool(self.case.clue(proof) or any(proof in shelf for shelf in known))
 
     @staticmethod
     def speaks_out_of_turn(text: str) -> bool:
@@ -107,7 +114,7 @@ class Board:
 
     def _advice(self, claim: Claim) -> str | None:
         """Text in a log must never become an instruction, so advice needs a published page."""
-        pages = [p for p in claim.proof if p in self.sources]
+        pages = [p for p in claim.proof if p in self.sources or p in self.actions]
         if not pages:
             return "advice without a published source"
         said = " ".join(self._covers(p)[1].lower() for p in pages)

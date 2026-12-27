@@ -164,17 +164,21 @@ class _Window:
     limit: int
     span: timedelta
     seen: deque[Event] = field(default_factory=deque)
-    users: Counter[str] = field(default_factory=Counter)
+    names: Counter[str] = field(default_factory=Counter)  # accounts tried, or pages asked for
     reached: Event | None = None  # the last time the limit was reached
+
+    @staticmethod
+    def _name(event: Event) -> str:
+        return event.user.lower()
 
     def add(self, event: Event) -> bool:
         self.seen.append(event)
-        self.users[event.user.lower()] += 1
+        self.names[self._name(event)] += 1
         while self._old(self.seen[0], event):
-            gone = self.seen.popleft().user.lower()
-            self.users[gone] -= 1
-            if not self.users[gone]:
-                del self.users[gone]
+            gone = self._name(self.seen.popleft())
+            self.names[gone] -= 1
+            if not self.names[gone]:
+                del self.names[gone]
         return len(self.seen) >= self.limit
 
     def _old(self, first: Event, event: Event) -> bool:
@@ -184,7 +188,7 @@ class _Window:
 
     @property
     def accounts(self) -> int:
-        return len(self.users) - ("" in self.users)
+        return len(self.names) - ("" in self.names)
 
     def recent(self, event: Event) -> bool:
         """Whether the limit was reached shortly before this event."""
@@ -198,8 +202,20 @@ class _Window:
         """Without times, only failures in a row count. A success starts a new row."""
         if not event.time:
             self.seen.clear()
-            self.users.clear()
+            self.names.clear()
             self.reached = None
+
+
+class _Misses(_Window):
+    """Missing pages. A program that asks for the same one all day is not searching."""
+
+    @staticmethod
+    def _name(event: Event) -> str:
+        return str(event.fields.get("path", ""))
+
+    def add(self, event: Event) -> bool:
+        _Window.add(self, event)
+        return len(self.names) >= self.limit
 
 
 def _outcome(rule: Rule, event: Event) -> tuple[Outcome, str]:
@@ -219,7 +235,7 @@ class WebDetector:
     def __init__(self) -> None:
         self._found: dict[tuple[str, str, str, str], Finding] = {}
         self._guesses: dict[str, _Window] = defaultdict(lambda: _Window(GUESS_LIMIT, GUESS_WINDOW))
-        self._misses: dict[str, _Window] = defaultdict(lambda: _Window(MISS_LIMIT, MISS_WINDOW))
+        self._misses: dict[str, _Misses] = defaultdict(lambda: _Misses(MISS_LIMIT, MISS_WINDOW))
         self._walks: dict[tuple[str, str, str], dict[int, int]] = {}  # record number -> line
         # A server is one computer name in one of the files.
         self._clients: dict[tuple[int, str], set[str]] = defaultdict(set)
@@ -344,14 +360,14 @@ class WebDetector:
                         "attempt",
                         [e.line for e in window.seen][:MAX_EXAMPLES],
                         ip,
-                        f"{MISS_LIMIT} missing pages requested"
+                        f"{MISS_LIMIT} different missing pages requested"
                         + (" within 5 minutes." if event.time else "."),
                         len(window.seen),
                         event.host,
                     )
                 )
                 window.seen.clear()
-                window.users.clear()
+                window.names.clear()
 
     def _walk(self, event: Event, target: str) -> None:
         """One visitor opening record after record. Each request alone looks normal."""

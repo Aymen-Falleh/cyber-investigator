@@ -79,9 +79,11 @@ class SigninDetector:
             result, ip = self._windows(event)
         elif event.kind == "auth":
             message = str(event.fields.get("message", ""))
-            result = (
-                "failed" if FAILED.match(message) else "good" if ACCEPTED.match(message) else ""
-            )
+            result = "good" if ACCEPTED.match(message) else ""
+            # Newer systems write this line as well as "Failed password", so it counts only here.
+            old = str(event.fields.get("program", "")).endswith("(pam_unix)")
+            if FAILED.match(message) or (old and message.startswith("authentication failure")):
+                result = "failed"
         else:
             return
         if result == "failed" and ip:

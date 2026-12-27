@@ -50,7 +50,7 @@ flowchart LR
 
 - **Rules find, the model explains.** 2,240 public Sigma rules and our own web rules mark suspicious lines. The same log always gives the same clues.
 - **The graph connects.** 5,600 items and 31,873 links from MITRE ATT&CK, D3FEND, CAPEC, CWE, CISA advisories and CISA's list of exploited weaknesses. Report sentences are stored *on the links*, so finding a sentence means finding what it leads to.
-- **Nothing is shown without proof.** Code checks the evidence behind each sentence, then a second company's model reads it next to its proof. What fails is corrected once or left out. The model never writes a link.
+- **Nothing is shown without proof.** Code checks the evidence behind each sentence, then a second model, from another company when you set both keys, reads it next to its proof. What fails is corrected once or left out. The model never writes a link.
 - **The map is the investigation.** Each light is a log event and each beam a link that was really checked.
 
 ## Does the graph help?
@@ -59,9 +59,10 @@ flowchart LR
 |---|---|
 | Finds the right attack method for a sentence, in the top five | **84%**, ordinary vector search 56% |
 | The same on CISA's own reports, written by others | **62%**, ordinary vector search 45% |
-| Known steps found in the web lab | 7 of 7, with no normal visitor accused |
+| Known steps found in our own web lab, which the rules were also written with | 7 of 7, with no normal visitor accused |
 | Planned methods found in an attack recording never seen before | 6 of 16: quiet steps look like daily work |
 | Healthy Windows computers called hacked | 0 of 2, over 370,000 events |
+| Real web servers called hacked | 0 of 2, over 61,000 requests |
 
 How each number was measured, and where the app does badly: [evaluation](docs/evaluation.md).
 

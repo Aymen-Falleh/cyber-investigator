@@ -322,3 +322,24 @@ def test_only_the_own_page_may_open_a_case(headers, allowed):
         if "host" in headers:
             assert client.get("/api/health", headers=headers).status_code == 403
     get_settings.cache_clear()
+
+
+# Faults that only real public logs showed
+
+
+def test_old_linux_systems_write_failed_sign_ins_differently():
+    line = (
+        "Jun 15 02:04:{:02} combo sshd(pam_unix)[2]: authentication failure; logname= uid=0 "
+        "euid=0 tty=NODEVssh ruser= rhost=203.0.113.5  user=root"
+    )
+    detector = SigninDetector()
+    for event in read_events(line.format(n) for n in range(12)):
+        detector.add(event)
+    [found] = detector.findings()
+    assert (found.rule, found.ip, found.count) == ("signin-guessing", "203.0.113.5", 12)
+
+
+def test_asking_again_for_one_missing_page_is_not_a_search():
+    assert not rules([hit("/downloads/product_1", 404, second=n) for n in range(200)])
+    many = [hit(f"/page{n}", 404, second=n) for n in range(40)]
+    assert rules(many) == {("path-guessing", "attempt")}

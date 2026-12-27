@@ -45,8 +45,10 @@ _UVICORN = re.compile(
 _SYSLOG = re.compile(
     r"^(?P<time>[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) "
     # A name that ends in ":" is a program, as in the start-up lines of the Nginx container.
-    r"(?P<host>\S+)(?<!:) (?P<program>[\w./-]+)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$"
+    r"(?P<host>\S+)(?<!:) (?P<program>[\w./-]+(?:\(\w+\))?)(?:\[(?P<pid>\d+)\])?: (?P<message>.*)$"
 )
+# Older Linux: "sshd(pam_unix)[4]: authentication failure; ... rhost=203.0.113.5  user=root"
+_PAM_FAILED = re.compile(r"^authentication failure;.*\brhost=(?P<ip>\S+)(?:\s+user=(?P<user>\S+))?")
 _DOCKER_TIME = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) (.*)$", re.S)
 # "web-1  | message", as printed by docker compose logs
 _COMPOSE = re.compile(r"^(?P<service>[A-Za-z0-9][\w.-]*)\s+\| ?(?P<rest>.*)$", re.S)
@@ -202,7 +204,9 @@ def parse_line(text: str, line: int) -> Event | None:
     if match := _SYSLOG.match(body) or _SYSLOG.match(whole):
         fields = {"program": match["program"], "message": match["message"]}
         who = _SSH_USER.search(match["message"])
-        user, ip = (who["user"], who["ip"]) if who else ("", "")
+        if match["program"].endswith("(pam_unix)"):
+            who = _PAM_FAILED.match(match["message"])
+        user, ip = (who["user"] or "", who["ip"]) if who else ("", "")
         return Event(line, "auth", parse_time(match["time"]), match["host"], user, ip, fields, raw)
     return Event(line, "text", stamp, service, fields={"message": body}, raw=raw)
 

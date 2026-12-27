@@ -1,17 +1,16 @@
 """How often is the best match the right group, given how far it leads the second?
 
 "noisy" adds as many common techniques as real ones, because detection rules also over-report.
-Run from the backend folder: uv run python ../evals/naming_odds.py PATH_TO_ATTACK_JSON
+Run from the backend folder: uv run python ../evals/naming_odds.py
 """
 
 import hashlib
-import sys
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 
-from cyberinv.knowledge.attack import read_attack
+from cyberinv.desk import PACKAGED
+from cyberinv.knowledge import snapshot
 from cyberinv.knowledge.ranking import MIN_EVIDENCE, GroupRanker, lead
 
 MIN_REMAINING = 5
@@ -19,7 +18,7 @@ BANDS = ((1.0, 1.1), (1.1, 1.25), (1.25, 1.5), (1.5, float("inf")))
 
 
 def main() -> None:
-    ranker = GroupRanker(read_attack(Path(sys.argv[1])))
+    ranker = GroupRanker(snapshot.read(PACKAGED / "knowledge.json.gz"))
     reports: dict[tuple[str, str], set[str]] = defaultdict(set)
     sources: dict[str, dict[str, set[str]]] = defaultdict(dict)
     for edge in ranker.edges:

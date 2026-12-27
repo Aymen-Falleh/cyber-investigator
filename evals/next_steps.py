@@ -1,16 +1,15 @@
 """Hide half of a report's steps, and its whole group. Can the rest be suggested?
 
-Run from the backend folder: uv run python ../evals/next_steps.py PATH_TO_ATTACK_JSON
+Run from the backend folder: uv run python ../evals/next_steps.py
 """
 
 import hashlib
-import sys
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 
-from cyberinv.knowledge.attack import read_attack
+from cyberinv.desk import PACKAGED
+from cyberinv.knowledge import snapshot
 from cyberinv.knowledge.forecast import Forecaster
 from cyberinv.knowledge.ranking import GroupRanker
 
@@ -22,7 +21,7 @@ def number(text: str) -> int:
 
 
 def main() -> None:
-    knowledge = read_attack(Path(sys.argv[1]))
+    knowledge = snapshot.read(PACKAGED / "knowledge.json.gz")
     ranker = GroupRanker(knowledge)
     forecaster = Forecaster(ranker)
     table = ranker.table()

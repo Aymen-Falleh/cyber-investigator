@@ -23,6 +23,8 @@ export type Guide = {
   protect: string[];
   steps: (when: When) => Step[];
   better: string;
+  /** The log is probably deleted already when it started this long ago. */
+  gone?: When[];
   tried: boolean;
 };
 
@@ -53,6 +55,15 @@ export const WORRIES: { id: Worry; name: string; first?: string; source?: Source
     source: { label: "CISA: I've been hit by ransomware", url: "https://www.cisa.gov/stopransomware/ive-been-hit-ransomware" },
   },
   { id: "leak", name: "My data or keys were leaked", first: "Replace the leaked keys and passwords from a clean device. Then find out how they got out." },
+];
+
+/** For when nothing was recorded. Nobody can say what happened then, so the safe answer is to act. */
+export const GONE = [
+  "From a clean device, replace every key and password that the system could read. Make sure the old ones stop working.",
+  "Remove accounts, team members and access keys that you do not know.",
+  "Deploy again from a version of your code that you trust, not from what is running now.",
+  "Update everything the project uses. For JavaScript, npm audit lists known weaknesses. For Python, pip-audit does.",
+  "Keep new logs from today, and check them here in a few days. Someone who was inside often comes back.",
 ];
 
 export const WHENS: { id: When; name: string }[] = [
@@ -127,6 +138,7 @@ export const GUIDES: Guide[] = [
       "Be quick. Vercel keeps runtime logs for 1 hour on Hobby, 1 day on Pro and 3 days on Enterprise.",
       "Do not delete the deployment. You may need to compare it with your code.",
     ],
+    gone: ["day", "week", "unsure"],
     steps: () => [
       {
         title: "Save the requests",

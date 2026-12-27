@@ -1,6 +1,6 @@
 LAB = docker compose -f lab/compose.yaml
 
-.PHONY: up down lab smoke check check-backend check-frontend
+.PHONY: up down lab smoke eval check check-backend check-frontend
 
 up:            ## Build and start everything
 	docker compose up -d --build --wait
@@ -17,6 +17,10 @@ lab:           ## Attack our own weak shop on a closed network and save lab.log
 
 smoke:         ## Install from nothing, without keys, and solve one case
 	bash demo/smoke.sh
+
+eval:          ## Measure again what needs no key, no download and no database
+	cd backend && for name in group_ranking next_steps naming_odds; do \
+		echo "== $$name" && uv run python ../evals/$$name.py || exit 1; done
 
 check:         ## All checks, both sides at once
 	@$(MAKE) -j2 check-backend check-frontend

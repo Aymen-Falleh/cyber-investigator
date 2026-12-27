@@ -1,6 +1,8 @@
 # Evaluation
 
-Measured results, including weak ones. More are added as parts are finished.
+Measured results, including weak ones.
+
+**To measure again:** `make eval` needs no key, download or database, and covers matching groups and suggesting steps. The other scripts in `evals/` say at the top which public files they need.
 
 ## Finding the attack in the log
 
@@ -43,11 +45,20 @@ A single alert is common on healthy computers, because installers and updates do
 
 - **The price:** a real intruder who triggers only one alert gets "This log cannot tell", with the question who caused it. The app never says "you are safe".
 - The limit of three was chosen on these same recordings, so it still needs a test on others.
+**Real servers.** These public logs were tried last, with every rule finished. They showed two faults, now fixed, so they are no longer unseen.
+
+| Log | Lines | The app says |
+|---|---|---|
+| Two real web servers ([Elastic examples](https://github.com/elastic/examples/tree/master/Common%20Data%20Formats)) | 61,462 | No sign, and no clue |
+| An SSH server under attack ([Loghub](https://github.com/logpai/loghub)) | 2,000 | Six addresses guessed passwords, no sign it worked |
+| An old Linux server under attack (Loghub) | 2,000 | 27 addresses guessed passwords, no sign it worked. At first it could not read these lines |
+| Apache error log and Windows update log (Loghub) | 4,000 | I cannot read this. Please send the access log |
+
 - The ordinary visitors of the web lab, more than 500 requests, raise no clue at all.
 
 ## Matching evidence to known groups
 
-On 203 held-out test reports, the right group is first 32.5% of the time and in the top five 53.7%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
+On 202 held-out test reports, the right group is first 32.7% of the time and in the top five 54.0%, against about 3% by chance. See [decision 3](decisions/0003-group-ranking.md).
 
 ## Finding the right knowledge
 
