@@ -22,11 +22,14 @@ export function Night({
   tale,
   still,
   opening,
+  onLost,
 }: {
   points: Points;
   tale: Tale;
   still: boolean;
   opening: boolean;
+  /** The graphics card gave up, for example when it ran out of memory. */
+  onLost: () => void;
 }) {
   const [quality, setQuality] = useState(1);
   const labels = useRef<HTMLDivElement>(null);
@@ -38,6 +41,7 @@ export function Night({
       gl={{ antialias: false, powerPreference: "high-performance" }}
       onPointerMissed={() => useClock.getState().select(null)}
       aria-hidden
+      onCreated={({ gl }) => gl.domElement.addEventListener("webglcontextlost", () => gl.domElement.isConnected && onLost())}
     >
       <color attach="background" args={[COLOURS.night]} />
       <PerformanceMonitor

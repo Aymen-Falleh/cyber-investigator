@@ -2,10 +2,12 @@
 
 Run: python -m cyberinv.knowledge.build SOURCE_DIR OUT_DIR MODEL_DIR
 SOURCE_DIR holds: attack.json.gz, kev.json, cwe.zip, capec.xml, d3fend.json, coun7er.json,
-sigma.zip, and the folder advisories with pages from cisa.gov. MODEL_DIR: see the Dockerfile.
+sigma.zip, the folder advisories with pages from cisa.gov, and moved.json from
+evals/links.py (optional). MODEL_DIR: see the Dockerfile.
 """
 
 import hashlib
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -17,6 +19,7 @@ from cyberinv.knowledge.attack import read_attack
 from cyberinv.knowledge.coun7er import read_coun7er
 from cyberinv.knowledge.d3fend import read_d3fend
 from cyberinv.knowledge.embed import Embedder
+from cyberinv.knowledge.links import mend
 from cyberinv.knowledge.snapshot import read, save
 from cyberinv.knowledge.store import embed
 from cyberinv.knowledge.weaknesses import merge, read_capec, read_cwe, read_kev
@@ -50,6 +53,8 @@ def main() -> None:
         read_coun7er(sources / "coun7er.json"),
     )
     knowledge = merge(knowledge, read_advisories(sources / "advisories", knowledge))
+    if (moved := sources / "moved.json").exists():
+        print(mend(knowledge, json.loads(moved.read_text(encoding="utf-8"))), "links mended")
     # The fingerprint makes every install reload when anything in the content changed.
     content = repr((sorted(knowledge.nodes.items()), knowledge.edges)).encode()
     versions = [v for v in knowledge.version.split(", ") if v]

@@ -84,4 +84,7 @@ def read_d3fend(path: Path) -> Knowledge:
                     how = f"{node.name} {action} {label(kind).lower()}, which this method {verb}."
                     source = Source("D3FEND", f"{node.name}, MITRE D3FEND", node.url)
                     knowledge.edges.append(Edge(defence, "COUNTERS", match[1], how, (source,)))
+    # Two thirds of the entries are general terms such as "Mode" that defend against nothing.
+    useful = {edge.start for edge in knowledge.edges}
+    knowledge.nodes = {key: node for key, node in knowledge.nodes.items() if key in useful}
     return knowledge

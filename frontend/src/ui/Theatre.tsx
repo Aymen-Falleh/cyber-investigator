@@ -5,6 +5,7 @@ import { useClock } from "@/story/clock";
 import { useCase } from "@/story/open";
 import { useVoice } from "@/story/voice";
 import { CaseFile } from "./CaseFile";
+import { canDraw, NoNight } from "./NoNight";
 import { Opening } from "./Opening";
 import { Controls, doing, Story } from "./Story";
 import { Voice } from "./Voice";
@@ -32,6 +33,7 @@ export function Theatre() {
   const [begun, setBegun] = useState(false);
   const [reading, setReading] = useState(false);
   const still = useStill();
+  const [flat, setFlat] = useState(false);
   const [voice, changeVoice] = useVoice();
   const tale = useClock((s) => s.tale);
   const ended = useClock((s) => !!s.tale?.finished && s.t >= s.tale.length);
@@ -52,9 +54,10 @@ export function Theatre() {
   useEffect(() => {
     // Lets the recorder step through the story frame by frame.
     Object.assign(window, { story: useClock });
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!canDraw()) setFlat(true);
     const id = /^#case=([\w-]+)$/.exec(location.hash)?.[1];
     // Reading the address once, when the page opens, is what this effect is for.
-    /* eslint-disable react-hooks/set-state-in-effect */
     if (id) {
       follow(id);
       start();
@@ -88,8 +91,16 @@ export function Theatre() {
   return (
     <main data-begun={begun} data-reading={reading}>
       <div className="sky">
-        {file?.points && tale && (
-          <Night key={file.id} points={file.points} tale={tale} still={still} opening={!begun} />
+        {flat && tale && <NoNight opening={!begun} />}
+        {!flat && file?.points && tale && (
+          <Night
+            key={file.id}
+            points={file.points}
+            tale={tale}
+            still={still}
+            opening={!begun}
+            onLost={() => setFlat(true)}
+          />
         )}
       </div>
       <p className="mark">CyberInvestigator</p>
