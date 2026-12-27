@@ -189,8 +189,9 @@ class CaseBuilder:
             out += struct.pack("<BBH", min(order[host], 255), level, place)
         return bytes(out)
 
-    def _busiest(self, host: str) -> int:
-        return -self._hosts[host]
+    def _busiest(self, host: str) -> tuple[bool, int]:
+        """The busiest computer first. Lines that name no computer come after all others."""
+        return not host, -self._hosts[host]
 
     def _mark(self, clue: Clue) -> None:
         level = 2 if clue.weight == "strong" else 1

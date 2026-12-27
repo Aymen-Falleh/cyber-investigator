@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Claim } from "@/story/messages";
 import { readable } from "@/story/names";
 import type { Tale } from "@/story/tale";
-import { distinct, nameOf, Proof } from "./Proof";
+import { labelled, Proof } from "./Proof";
 
 /** One sentence with the proof it rests on, opened in place. */
 export function Line({ claim, tale, done, onDone }: { claim: Claim; tale: Tale; done?: boolean; onDone?: () => void }) {
@@ -20,9 +20,9 @@ export function Line({ claim, tale, done, onDone }: { claim: Claim; tale: Tale; 
         <p>{text}</p>
       )}
       <p className="cites">
-        {distinct(claim.proof, tale).map((id) => (
+        {labelled(claim.proof, tale).map(({ id, label }) => (
           <button key={id} type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
-            {nameOf(id, tale)}
+            {label}
           </button>
         ))}
       </p>

@@ -42,9 +42,8 @@ function density(x: number, z: number, host: number): number {
 }
 
 /** Events become the street lights of a city seen from the air. */
-export function placePoints(points: Points): Float32Array {
-  const out = new Float32Array(points.count * 3);
-  for (let i = 0; i < points.count; i++) {
+export function placePoints(points: Points, out = new Float32Array(points.count * 3), from = 0, to = points.count) {
+  for (let i = from; i < to; i++) {
     const host = cityOf(points.host[i]);
     const [cx, , cz] = CITIES[host];
     const reach = CITY_RADIUS[host];
@@ -77,6 +76,18 @@ export function placePoints(points: Points): Float32Array {
     out[i * 3 + 2] = cz + (bx * Math.sin(turn) + bz * Math.cos(turn)) * reach;
   }
   return out;
+}
+
+const AT_ONCE = 6000; // about one frame of work
+
+/** The same in small portions, so that the page keeps answering while a big log is placed. */
+export async function placeAll(points: Points): Promise<Points> {
+  const places = new Float32Array(points.count * 3);
+  for (let from = 0; from < points.count; from += AT_ONCE) {
+    placePoints(points, places, from, Math.min(points.count, from + AT_ONCE));
+    await new Promise((done) => setTimeout(done));
+  }
+  return { ...points, places };
 }
 
 /** Stretch or squeeze a set of places so it fills the frame above its city, whatever its size. */

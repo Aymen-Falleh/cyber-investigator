@@ -73,10 +73,15 @@ export function Guide({ onClose, onChoose, offline }: { onClose: () => void; onC
   const sheet = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
     sheet.current?.focus({ preventScroll: true });
     const close = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", close);
-    return () => removeEventListener("keydown", close);
+    return () => {
+      removeEventListener("keydown", close);
+      // The button behind the sheet can only take the focus once it is no longer inert.
+      requestAnimationFrame(() => before?.focus({ preventScroll: true }));
+    };
   }, [onClose]);
 
   const trouble = WORRIES.find((w) => w.id === worry)!;

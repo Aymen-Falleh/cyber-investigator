@@ -4,7 +4,7 @@ import type { Claim, Remedy, Repair, Scene } from "@/story/messages";
 import { displayName, readable } from "@/story/names";
 import type { Tale } from "@/story/tale";
 import { Line } from "./Line";
-import { distinct, nameOf } from "./Proof";
+import { labelled, nameOf } from "./Proof";
 import { Questions } from "./Questions";
 
 const ANSWERS = {
@@ -97,13 +97,13 @@ export function asText(tale: Tale): string {
       `\n${title}`,
       ...lines.map(
         (c) =>
-          `- ${say(c.text)} [${distinct(c.proof, tale)
-            .map((p) => nameOf(p, tale))
+          `- ${say(c.text)} [${labelled(c.proof, tale)
+            .map((p) => p.label)
             .join(", ")}]`,
       ),
     ];
   };
-  const { answer, summary, unknown } = tale.finished!;
+  const { answer, summary, unknown, limits } = tale.finished!;
   const cited = new Set(tale.claims.flatMap((c) => c.proof));
   const pages = [...tale.sources.values()].filter((s) => cited.has(s.id));
   return [
@@ -116,9 +116,18 @@ export function asText(tale: Tale): string {
       (r) =>
         `\n${r.action}\n${r.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\nCheck: ${r.check}`,
     ),
+    ...(tale.remedies.length ? ["\nRemove the intruder"] : []),
+    ...tale.remedies.map((r) =>
+      [
+        `- ${PHASES[r.phase]}: ${r.name}`,
+        ...r.steps.map((s, i) => `  ${i + 1}. ${s}`),
+        ...(r.risk ? [`  Before you start: ${r.risk}`] : []),
+        `  ${tale.sources.get(r.source)?.url ?? ""}`,
+      ].join("\n"),
+    ),
     ...part("Check for these too", "next"),
-    ...(unknown.length
-      ? ["\nStill unknown", ...unknown.map((u) => `- ${say(u)}`)]
+    ...(unknown.length + limits.length
+      ? ["\nWhat this cannot tell you", ...[...unknown, ...limits].map((u) => `- ${say(u)}`)]
       : []),
     ...(pages.length
       ? ["\nSources", ...pages.map((s) => `- ${s.title}: ${s.url}`)]
@@ -128,17 +137,20 @@ export function asText(tale: Tale): string {
 
 export function CaseFile({
   tale,
+  done,
+  onDone,
   onClose,
   onLeave,
   onAsk,
 }: {
   tale: Tale;
+  done: Set<string>; // the actions that were ticked off
+  onDone: (text: string) => void;
   onClose: () => void;
   onLeave: () => void;
   onAsk?: (question: string) => Promise<string | null>;
 }) {
   const sheet = useRef<HTMLElement>(null);
-  const [done, setDone] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState<
     "" | "Copied" | "Copying failed. Use Print instead."
   >("");
@@ -151,12 +163,12 @@ export function CaseFile({
     sheet.current?.focus({ preventScroll: true });
     return () => before?.focus({ preventScroll: true });
   }, []);
-  const tick = (text: string) =>
-    setDone((old) => {
-      const next = new Set(old);
-      if (!next.delete(text)) next.add(text);
-      return next;
-    });
+  useEffect(() => {
+    // Paper cannot be unfolded, so the instructions are opened before they are printed.
+    const unfold = () => sheet.current?.querySelectorAll("details").forEach((d) => (d.open = true));
+    addEventListener("beforeprint", unfold);
+    return () => removeEventListener("beforeprint", unfold);
+  }, []);
   const copy = () =>
     navigator.clipboard.writeText(asText(tale)).then(
       () => setCopied("Copied"),
@@ -211,7 +223,7 @@ export function CaseFile({
                         claim={c}
                         tale={tale}
                         done={done.has(c.text)}
-                        onDone={() => tick(c.text)}
+                        onDone={() => onDone(c.text)}
                       />
                     ))}
                   </ul>

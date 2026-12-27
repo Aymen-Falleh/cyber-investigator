@@ -5,7 +5,7 @@ import type { Message } from "@/story/messages";
 import { readable } from "@/story/names";
 import { beatAt, type Tale } from "@/story/tale";
 import { Explained } from "./Learn";
-import { distinct, nameOf, Proof } from "./Proof";
+import { labelled, Proof } from "./Proof";
 
 const STAGES = {
   clues: "Sorting the clues",
@@ -33,9 +33,9 @@ function Card({ ids, tale }: { ids: string[]; tale: Tale }) {
       <Proof id={ids[at]} tale={tale} />
       {ids.length > 1 && (
         <p className="more">
-          {ids.map((id, i) => (
+          {labelled(ids, tale).map(({ id, label }, i) => (
             <button key={id} type="button" aria-pressed={i === at} onClick={() => setAt(i)}>
-              {nameOf(id, tale)}
+              {label}
             </button>
           ))}
         </p>
@@ -57,9 +57,12 @@ export function Story({ tale }: { tale: Tale }) {
   const ids = known ? [selected] : exploring ? [] : beat.proof;
   return (
     <>
-      <p className="caption" key={beat.start} aria-live="polite" data-quiet={exploring}>
-        {readable(beat.say, tale.scene)}
-      </p>
+      {/* The outer part stays, because a screen reader only follows what was there before. */}
+      <div aria-live="polite">
+        <p className="caption" key={beat.start} data-quiet={exploring}>
+          {readable(beat.say, tale.scene)}
+        </p>
+      </div>
       {topic && (
         <aside className="proof" aria-label="Explanation">
           <Explained key={topic.id} id={topic.id} title />
@@ -70,7 +73,7 @@ export function Story({ tale }: { tale: Tale }) {
           </p>
         </aside>
       )}
-      {!topic && ready && ids.length > 0 && <Card key={ids.join()} ids={distinct(ids, tale).slice(0, 4)} tale={tale} />}
+      {!topic && ready && ids.length > 0 && <Card key={ids.join()} ids={[...new Set(ids)].slice(0, 4)} tale={tale} />}
     </>
   );
 }

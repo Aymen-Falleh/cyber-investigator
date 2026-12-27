@@ -1,7 +1,7 @@
 "use client";
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { type RefObject, useMemo, useRef } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useClock } from "@/story/clock";
 import { displayName } from "@/story/names";
@@ -75,14 +75,18 @@ function Thread({ link, order, tale, still }: { link: Link; order: number; tale:
   const jump = link.kind === "jump";
   const travel = TRAVEL[link.kind];
   const radius = jump ? 0.026 : link.kind === "tie" ? 0.01 : 0.017;
+  // By number: a live case makes new stars with every message, but at the same places.
+  const [ax, ay, az] = from.position;
+  const [bx, by, bz] = to.position;
   const geometry = useMemo(() => {
-    const a = new THREE.Vector3(...from.position);
-    const b = new THREE.Vector3(...to.position);
+    const a = new THREE.Vector3(ax, ay, az);
+    const b = new THREE.Vector3(bx, by, bz);
     const middle = a.clone().lerp(b, 0.5);
     middle.y += jump ? 9 : a.distanceTo(b) * 0.12;
     const curve = new THREE.QuadraticBezierCurve3(a, middle, b);
     return new THREE.TubeGeometry(curve, jump ? 72 : 24, radius, 6);
-  }, [from, to, jump, radius]);
+  }, [ax, ay, az, bx, by, bz, jump, radius]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   const uniforms = useMemo(
     () => ({
       uHead: { value: 0 },

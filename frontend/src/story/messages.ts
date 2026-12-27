@@ -134,7 +134,13 @@ export type Message =
   | Finished
   | Answered;
 
-export type Points = { count: number; host: Uint8Array; level: Uint8Array; time: Float32Array };
+export type Points = {
+  count: number;
+  host: Uint8Array;
+  level: Uint8Array;
+  time: Float32Array;
+  places?: Float32Array; // where each light stands, once worked out
+};
 const BYTES_PER_POINT = 4;
 
 /** Four bytes per event: host, flag level, then time as a little-endian 16-bit number. */

@@ -86,9 +86,19 @@ export function Proof({ id, tale }: { id: string; tale: Tale }) {
   return null;
 }
 
-/** One id for each different label, because two clues can point at the same line. */
-export const distinct = (ids: string[], tale: Tale): string[] =>
-  ids.filter((id, i) => ids.findIndex((other) => nameOf(other, tale) === nameOf(id, tale)) === i);
+/** Every proof once, each with a label of its own, so none of them hides behind another. */
+export function labelled(ids: string[], tale: Tale): { id: string; label: string }[] {
+  const all = [...new Set(ids)];
+  const names = all.map((id) => nameOf(id, tale));
+  return all.map((id, i) => {
+    if (names.indexOf(names[i]) === names.lastIndexOf(names[i])) return { id, label: names[i] };
+    const program = tale.programs.get(id);
+    const more = program
+      ? `line ${(program.row ?? program.line).toLocaleString("en")}`
+      : (tale.clues.get(id)?.title ?? tale.sources.get(id)?.title ?? id);
+    return { id, label: `${names[i]}, ${more.length > 48 ? `${more.slice(0, 46).trimEnd()}…` : more}` };
+  });
+}
 
 /** A few words that say what is behind a proof id. */
 export function nameOf(id: string, tale: Tale): string {

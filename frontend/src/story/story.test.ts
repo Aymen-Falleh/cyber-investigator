@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { asText } from "@/ui/CaseFile";
+import { labelled } from "@/ui/Proof";
 import { type Message, readPoints } from "./messages";
-import { displayName, readable, seenAs } from "./names";
-import { placePoints, type Vec3 } from "./place";
+import { computer, displayName, readable, seenAs } from "./names";
+import { placeAll, placePoints, type Vec3 } from "./place";
 import { frame } from "./shot";
 import { beatAt, buildTale, span, type Tale } from "./tale";
 
@@ -18,11 +19,28 @@ const web = (...extra: Message[]): Message[] => [
   ...extra,
 ];
 const clue = (id: string, weight: "strong" | "weak"): Message => ({
-  type: "clue", id, title: `Clue ${id}`, weight, lines: [Number(id.slice(1))], count: 1, sample: "x",
-  techniques: ["T1190"], host: "", at: null, why: "", process: "", author: "",
+  type: "clue",
+  id,
+  title: `Clue ${id}`,
+  weight,
+  lines: [Number(id.slice(1))],
+  count: 1,
+  sample: "x",
+  techniques: ["T1190"],
+  host: "",
+  at: null,
+  why: "",
+  process: "",
+  author: "",
 });
 const finished = (answer: "yes" | "no-sign"): Message => ({
-  type: "finished", answer, summary: "Sum.", unknown: [], dropped: 0, models: [], limits: [],
+  type: "finished",
+  answer,
+  summary: "Sum.",
+  unknown: [],
+  dropped: 0,
+  models: [],
+  limits: [],
 });
 
 describe("the recorded web shop", () => {
@@ -111,7 +129,13 @@ describe("other cases", () => {
         { type: "theory", id: "G1", name: "Some Group", shared: ["T1190"], unmatched: [], names } as unknown as Message,
         { type: "stage", stage: "checks" },
         { type: "check", number: 1, tool: "search_web", question: "What is the method T1190?", about: [] },
-        { type: "source", id: "S1", title: "t", publisher: "www.example.org", url: "https://example.org" } as unknown as Message,
+        {
+          type: "source",
+          id: "S1",
+          title: "t",
+          publisher: "www.example.org",
+          url: "https://example.org",
+        } as unknown as Message,
         { type: "checked", number: 1, found: "", links: [], names: {}, sources: ["S1"] },
         { type: "stage", stage: "report" },
       ),
@@ -137,7 +161,11 @@ describe("the camera", () => {
   /** Where a point lands on screen, from -1 to 1 in both directions. */
   function project(p: Vec3, from: Vec3, look: Vec3, aspect: number) {
     const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const cross = (a: Vec3, b: Vec3): Vec3 => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ];
     const unit = (a: Vec3): Vec3 => a.map((v) => v / Math.hypot(...a)) as Vec3;
     const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const forward = unit(sub(look, from));
@@ -158,5 +186,49 @@ describe("the camera", () => {
         if (card && aspect > 1) expect(x, beat.say).toBeLessThan(0.45);
       }
     }
+  });
+});
+
+describe("what an outside review found", () => {
+  const theories: Message = { type: "stage", stage: "theories" };
+  const at = (id: string, host: string): Message => ({ ...clue(id, "strong"), host }) as Message;
+  const hosted = (hosts: string[], ...extra: Message[]) =>
+    web(...extra).map((m) => (m.type === "scene" ? { ...m, hosts } : m));
+
+  it("says how many clues there are, not how many fit on the map", () => {
+    const clues = Array.from({ length: 300 }, (_, i) => clue(`E${i + 1}`, "strong"));
+    const said = buildTale(web(...clues, theories))!.beats.map((b) => b.say);
+    expect(said).toContain("The 14 most serious of 300 clues, in the order they were left behind.");
+  });
+  it("counts clues that belong to a program", () => {
+    const program = { id: "P1", name: "a.exe", command: "", line: 1, parent: "", host: 0, at: 0, flagged: true };
+    const told = web({ ...clue("E1", "strong"), process: "P1" } as Message, theories).map((m) =>
+      m.type === "scene" ? ({ ...m, programs: [program] } as Message) : m,
+    );
+    expect(buildTale(told)!.beats.at(-1)!.say).toBe("One clue, in the order it was left behind.");
+  });
+  it("never puts a clue on a computer that the log did not name", () => {
+    const told = buildTale(hosted(["mail"], at("E1", "mail"), at("E2", ""), theories))!;
+    expect(told.beats.at(-1)!.say).toBe("The trail continues on a computer that the log does not name.");
+  });
+  it("keeps addresses whole", () => {
+    const scene = { ...tale.scene, hosts: ["10.0.0.5", "web.corp.example", "fe80::1"] };
+    expect([0, 1, 2].map((n) => computer(scene, n))).toEqual(["10.0.0.5", "web", "fe80::1"]);
+  });
+  it("offers every proof, each with its own label", () => {
+    for (const claim of tale.claims) {
+      const shown = labelled(claim.proof, tale);
+      expect(shown.map((p) => p.id)).toEqual([...new Set(claim.proof)]);
+      expect(new Set(shown.map((p) => p.label)).size, claim.text).toBe(shown.length);
+    }
+  });
+  it("places the lights in portions exactly as in one go", async () => {
+    const some = { count: 13000, host: points.host, level: points.level, time: points.time };
+    expect((await placeAll(some)).places).toEqual(placePoints(some));
+  });
+  it("copies the whole report as text", () => {
+    const text = asText(tale);
+    for (const r of tale.remedies) expect(text).toContain(r.name);
+    for (const limit of tale.finished!.limits) expect(text).toContain(readable(limit, tale.scene));
   });
 });
