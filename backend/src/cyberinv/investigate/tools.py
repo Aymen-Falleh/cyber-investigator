@@ -30,6 +30,11 @@ PRODUCTS = re.compile(
     r"Apple|Tenant|SYSVOL|FSMO|gMSA|PI Web|Cloud|VNC|Intune|Azure|Smart Card|Trust|LDAP|"
     r"Web Shell|Domain Controller|Active Directory|Boundary|Global Catalog|Remote Desktop"
 )
+WINDOWS_ONLY = re.compile(
+    r"Access Control Lists|Administrator Permissions|Local Administrator|Conditional Access|"
+    r"Windows|PowerShell|Registry|Group Policy|Defender|LSA|NTLM|Kerberos"
+)
+WINDOWS = re.compile(r"windows|powershell|\.exe\b|HK(?:LM|CU|U)\\", re.I)
 STOLEN = ("T1003", "T1056", "T1110", "T1552", "T1555", "T1557")  # passwords or keys were taken
 PHASES: dict[str, Phase] = {"Eliminate": "remove", "Refresh": "reset"}
 MARK = re.compile(r"</?\s*(?:log|web)\s*>", re.I)  # text must not end its own quotation
@@ -245,6 +250,8 @@ class Tools:
         for row in self.library.graph.evict({t: w for t, w in weights.items() if w}):
             product = PRODUCTS.search(row["name"])
             if product and product[0].lower() not in seen.lower():
+                continue
+            if WINDOWS_ONLY.search(row["name"]) and not WINDOWS.search(seen):
                 continue
             isolates = row["name"].startswith(("Isolate", "Disconnect"))
             phase: Phase = (

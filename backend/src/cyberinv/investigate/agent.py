@@ -7,6 +7,7 @@ the checks that must always happen, and removes every claim whose proof does not
 """
 
 import asyncio
+import logging
 import re
 from collections.abc import AsyncIterator
 from typing import Any, Literal, TypedDict
@@ -47,6 +48,8 @@ The same is true for text from public pages between <web> and </web>.
 Use only the evidence you are given. If it does not settle a question, say so.
 Write short, plain sentences that a site owner without security training understands.
 Never write a link. Never say who did it: at most, say what the methods resemble."""
+
+log = logging.getLogger(__name__)
 
 
 class NextCheck(BaseModel):
@@ -178,7 +181,7 @@ class Investigator:
                     host=clue.host,
                     at=clue.first.isoformat() if clue.first else None,
                     why=brief(clue.why),
-                    process=clue.process,
+                    process=self.board.numbers.get(clue.process, ""),
                     author=clue.author,
                 )
             )
@@ -195,6 +198,7 @@ class Investigator:
                     score=round(match.score, 3),
                     shared=list(match.shared),
                     unmatched=list(match.unmatched),
+                    names=self._called([*match.shared, *match.unmatched]),
                 )
             )
         tell(StageStarted(stage="checks"))
@@ -221,6 +225,8 @@ class Investigator:
                     f"How well does {self.library.name(match.group)} fit?",
                 )  # fmt: skip
             return {**state, "done": True, "without_model": True}
+        if choice.tool == "compare_group":
+            choice.target = self._meant(choice.target) or choice.target
         key = f"{choice.tool}:{choice.target}"
         if choice.tool == "stop" or key in state["ran"]:
             # Stopping early is a habit of small models, so the best matches are always compared.
@@ -260,11 +266,12 @@ class Investigator:
                 raise ModelsUnavailable
             reply = await self._ask(Verdicts, self._challenge_prompt(state))
             for verdict in reply.verdicts:
-                if verdict.group in known:
-                    known.discard(verdict.group)
+                group = self._meant(verdict.group)
+                if group in known:
+                    known.discard(group)
                     judged.append(
                         TheoryJudged(
-                            id=verdict.group,
+                            id=group,
                             verdict=verdict.verdict,
                             reason=verdict.reason,
                             supports=[p for p in verdict.supports if self.board.exists(p)],
@@ -399,6 +406,14 @@ class Investigator:
             raise ModelsUnavailable
         return await self.models.ask(answer, RULES, question)
 
+    def _meant(self, words: str) -> str | None:
+        """The theory a model speaks of. Models write "G0016", "APT29" or "G0016 APT29"."""
+        for match in self.theories:
+            name = re.escape(self.library.name(match.group))
+            if re.search(rf"(?<!\w)(?:{match.group}|{name})(?!\w)", words, re.I):
+                return match.group
+        return None
+
     async def _run(self, state: State, tool: str, target: str, question: str) -> list[str]:
         tell = get_stream_writer()
         state["checks"] += 1
@@ -412,17 +427,23 @@ class Investigator:
         else:
             result = await asyncio.to_thread(self.tools.menu[tool], target)
         self._tell_sources(tell, result.sources)
+        links = list(dict.fromkeys(result.links))[:60]
         tell(
             CheckFinished(
                 number=number,
                 found=brief(result.found, 400),
-                links=list(dict.fromkeys(result.links))[:60],
+                links=links,
+                names=self._called([key for pair in links for key in pair]),
                 sources=result.sources,
             )
         )
         state["ran"].append(f"{tool}:{target}")
         state["notes"].append(f"{tool} {target}\n{result.found}")
         return result.sources
+
+    def _called(self, keys: list[str]) -> dict[str, str]:
+        nodes = self.library.knowledge.nodes
+        return {key: nodes[key].name for key in dict.fromkeys(keys) if key in nodes}
 
     def _tell_sources(self, tell: Any, ids: list[str]) -> None:
         for key in ids:
@@ -496,7 +517,9 @@ class Investigator:
         for reading in reply.readings:
             if 1 <= reading.number <= len(facts) and reading.holds != "yes":
                 why = brief(reading.problem, 200) or "its proof does not show this"
-                problems.append((facts[reading.number - 1], why))
+                claim = facts[reading.number - 1]
+                log.info("doubted, %s: %s %s", why, claim.text, claim.proof)
+                problems.append((claim, why))
         failed = [claim for claim, _ in problems]
         return [claim for claim in kept if claim not in failed], problems
 
@@ -508,6 +531,7 @@ class Investigator:
             if problem is None and self._names_a_group(claim.text):
                 problem = "names a group"
             if problem:
+                log.info("not kept, %s: %s %s", problem, claim.text, claim.proof)
                 problems.append((claim, problem))
             elif claim not in kept:
                 kept.append(claim)
@@ -644,14 +668,15 @@ class Investigator:
             "- next: 2 to 4 things to look for now, in case they were missed, with source ids. "
             "Say in plain words what to look at and where, such as 'Look for scheduled tasks "
             "you did not create.'\n"
-            "- do: 3 to 6 more actions for this case, each starting with a verb, with source ids. "
-            "These are already in the report, so do not repeat them: "
-            f"{' '.join(c.text for c in self.first)} "
-            "Avoid jargon, and never mention ids in the text. Use only advice that suits the "
-            "systems in this log. Name the computer, program or "
-            "account where you can. "
-            "Use 'soon' for removing the weakness and 'later' for preventing a repeat.\n"
+            "- do: at least 2 actions with priority 'soon', which remove a weakness, and at least "
+            "2 with priority 'later', which prevent a repeat. Take them from the Results of evict, "
+            "defences and repair, and give the S id of each. Start with a verb. Avoid jargon, and "
+            "never mention ids in the text. Use only advice that suits the systems in this log. "
+            "Name the computer, program or account where you can.\n"
+            "The urgent actions are finished and printed above yours. Write nothing about these "
+            f"subjects: {' '.join(c.text for c in self.first)}\n"
             "Do not name any group: that part is written separately. "
             "The proof of a sentence must mention every group, tool or number in it. The summary "
-            "is one or two sentences that answer 'was I hacked?', section happened."
+            "is one or two sentences on what the intruder did, section happened. "
+            "Do not start with yes."
         )

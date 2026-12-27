@@ -83,7 +83,7 @@ class ClueFound(BaseModel):
     host: str
     at: str | None
     why: str
-    process: str
+    process: str  # the program it belongs to, such as P3, or empty
     author: str
 
 
@@ -103,6 +103,7 @@ class TheoryFormed(BaseModel):
     score: float
     shared: list[str]
     unmatched: list[str]
+    names: dict[str, str]  # what each id in the two lists is called
 
 
 class CheckStarted(BaseModel):
@@ -118,6 +119,7 @@ class CheckFinished(BaseModel):
     number: int
     found: str
     links: list[tuple[str, str]] = []  # pairs of ids that turned out to be connected
+    names: dict[str, str] = {}
     sources: list[str] = []
 
 
