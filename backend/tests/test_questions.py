@@ -96,3 +96,13 @@ async def test_without_a_model_it_says_so():
     questions.investigator.models = None
     [answer] = await questions.ask("What happened?")
     assert answer.result == "no_model"
+
+
+async def test_a_failed_answer_is_corrected_once_or_called_unknown():
+    first = reply(("They stole credentials.", ["E1"]), ("They attacked the site.", ["E1"]))
+    fixed = {"corrections": [{"number": 1, "text": "They went after passwords."}]}
+    [answer] = await asked([first, fixed], []).ask("Did they get my passwords?")
+    assert answer.sentences[0].text == "They went after passwords." and answer.result == "answer"
+    [answer] = await asked([first, {"corrections": []}], []).ask("Did they get my passwords?")
+    assert [s.text for s in answer.sentences] == ["They attacked the site."]
+    assert answer.result == "cannot_tell"

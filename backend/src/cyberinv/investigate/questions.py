@@ -16,7 +16,7 @@ from cyberinv.investigate.story import Answered, Claim, Message, Repair
 from cyberinv.investigate.tools import brief
 
 MAX_QUESTIONS = 12  # per case, so one reader cannot use up the free quota
-CALLS_EACH = 5
+CALLS_EACH = 6
 MAX_WORDS = 400
 
 GUIDE = f"""{RULES}
@@ -26,7 +26,8 @@ The report is finished. Now answer one question from the person whose system thi
 - Say the answer first, starting with yes or no when that is the question.
   Then the reason, then what to do, if that helps.
 - A sentence about this case needs the ids of clues or programs. Advice needs an A id, when the
-  report already says it, or an S id. When asked what to do, start with A1.
+  report already says it, or an S id. When asked what to do, start with the first
+  action of the report. Ids belong in the proof, never in a sentence.
 - If the log cannot show the answer, set cannot_tell and use the sentences to say what it does show.
 - If a fact is missing here, fill look_up with general words, never with names from the log.
 - Do not help to attack or hack back. Say that the police or CISA can help instead.
@@ -89,9 +90,16 @@ class Questions:
             return [Answered(question=asked, result="off_topic", sentences=[])]
 
         claims = [self._claim(sentence) for sentence in reply.sentences[:6]]
-        kept, _ = await who.examine(claims)
-        kept = [self._plain(claim) for claim in sorted(kept, key=claims.index)]
-        result = reply.result if kept else "cannot_tell"
+        kept, problems = await who.examine(claims)
+        place = {claim: n for n, claim in enumerate(claims)}
+        for old, new in (await who.correct(problems)).items():
+            kept.append(new)
+            place.setdefault(new, place[old])
+        kept.sort(key=place.__getitem__)
+        # The first sentence is the answer itself. The rest without it would mislead.
+        answered = bool(kept) and place[kept[0]] == 0
+        result = reply.result if answered else "cannot_tell"
+        kept = [self._plain(claim) for claim in kept]
         self._before.append(f"Question: {asked}\nAnswer: {' '.join(c.text for c in kept)}")
         messages: list[Message] = []
         who.tell_sources(messages.append, [p for claim in kept for p in claim.proof])

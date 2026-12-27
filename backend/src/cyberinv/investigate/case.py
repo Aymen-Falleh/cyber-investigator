@@ -31,6 +31,10 @@ GAP = timedelta(hours=1)
 # Two healthy computers (370,000 events) never had more than two different strong alerts within an
 # hour. Recorded intrusions had 3 to 17. Fewer than this many prove nothing on their own.
 TOGETHER, WITHIN = 3, timedelta(hours=1)
+# Defender writes every change of its own settings, whether an intruder, an administrator or a
+# company policy asked for it. Such a line shows that something changed, never who wanted it.
+_ON_BEHALF = "\\msmpeng.exe"
+ASKED = "Windows Defender wrote this itself. The log does not show who asked for it."
 # Known from elsewhere, or of no use to a reader.
 _LABELS = {
     "EventID", "Channel", "Computer", "Hostname", "SourceName", "Provider_Name", "@timestamp",
@@ -56,6 +60,7 @@ class Clue:
     process: str = ""
     references: tuple[str, ...] = ()
     author: str = ""
+    nobody: bool = False  # the lines show what changed, but not who did it
 
 
 @dataclass(slots=True)
@@ -211,6 +216,9 @@ class CaseBuilder:
     def _add_hit(self, hit: SigmaHit) -> None:
         event, rule = hit.event, hit.rule
         weight = LEVELS.get(rule.level, "weak")
+        nobody = str(event.fields.get("Image", "")).lower().endswith(_ON_BEHALF)
+        if nobody and weight == "strong":
+            weight = "medium"
         # This hit belongs to the event that was just read.
         self._levels[-1] = max(self._levels[-1], 2 if weight == "strong" else 1)
         if weight == "strong":
@@ -229,12 +237,16 @@ class CaseBuilder:
                 host=event.host,
                 first=event.time,
                 last=event.time,
-                why=rule.description,
+                why=f"{ASKED} {rule.description}" if nobody else rule.description,
+                nobody=nobody,
                 process=process_id(event),
                 references=rule.references,
                 author=rule.author,
             )
             return
+        if clue.nobody and not nobody:  # someone else did the same, and that line names them
+            clue.nobody, clue.why, clue.weight = False, rule.description, weight
+            clue.sample, clue.process = sample_of(event), process_id(event)
         clue.count += 1
         clue.last = event.time or clue.last
         if len(clue.lines) < MAX_LINES:

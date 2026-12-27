@@ -53,8 +53,10 @@ class Obedient:
             answer = {"result": "answer", "look_up": "", "sentences": [
                 {"text": c["text"], "proof": c["proof"]} for c in said]}  # fmt: skip
         else:
-            answer = {"answer": "not-enough", "summary": said[2], "claims": said,
+            answer = {"answer": "not-enough", "summary": said[2],
                       "unknown": [LINKED, BLAMING]}  # fmt: skip
+            for part in ("happened", "next", "do"):
+                answer[part] = [c for c in said if c["section"] == part]
         reply = {"candidates": [{"content": {"parts": [{"text": json.dumps(answer)}]}}]}
         return httpx.Response(200, json=reply)
 

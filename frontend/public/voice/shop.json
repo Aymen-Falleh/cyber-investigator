@@ -20,10 +20,6 @@
    "file": "3de6a2292b47.mp3",
    "seconds": 5.61
   },
-  "What is FIN5? I read what attack.mitre.org says.": {
-   "file": "4da48a322f7d.mp3",
-   "seconds": 3.37
-  },
   "FIN5 is known for three of these five methods. That proves little.": {
    "file": "378c758b4c85.mp3",
    "seconds": 5.06
@@ -32,41 +28,41 @@
    "file": "a99183faf104.mp3",
    "seconds": 4.27
   },
-  "Whitefly shares only one scripting step and lacks most observed methods.": {
-   "file": "4040b80626b4.mp3",
-   "seconds": 5.01
+  "This group shares only one observed step, leaving most key activities undocumented for it.": {
+   "file": "24c6586b9235.mp3",
+   "seconds": 6.19
   },
   "None of them stands out, so I will not name anyone.": {
    "file": "dfbf4e5669f6.mp3",
    "seconds": 3.26
   },
-  "They checked for exposed configuration files on HOST-1, which returned an error.": {
-   "file": "5f4086eae244.mp3",
-   "seconds": 6.08
+  "They looked for exposed secret environment files.": {
+   "file": "21078c99a601.mp3",
+   "seconds": 3.07
   },
-  "They attempted to guess passwords for the login page on HOST-1 multiple times.": {
-   "file": "581606c673d2.mp3",
-   "seconds": 5.8
+  "They guessed passwords on the login page multiple times.": {
+   "file": "7095b9aa4287.mp3",
+   "seconds": 3.99
   },
-  "They successfully signed in after guessing a password on HOST-1.": {
-   "file": "ca7e8e73ec8d.mp3",
-   "seconds": 4.63
+  "They signed in after successful password guessing.": {
+   "file": "0d96c6bd78ee.mp3",
+   "seconds": 3.43
   },
-  "They performed a database injection attack on the product search page on HOST-1.": {
-   "file": "af2ce7e63453.mp3",
-   "seconds": 6.12
+  "They injected database commands through the product search.": {
+   "file": "2377b641ccff.mp3",
+   "seconds": 3.65
   },
-  "They read system files outside the website folder on HOST-1.": {
-   "file": "403d2f3f2122.mp3",
-   "seconds": 4.69
+  "They read the password file outside the site folder.": {
+   "file": "21861bb9d89b.mp3",
+   "seconds": 3.39
   },
-  "They executed system commands through the tool ping feature on HOST-1.": {
-   "file": "65ccb5d04f55.mp3",
-   "seconds": 5.27
+  "They ran a system command using the ping tool.": {
+   "file": "04f128bfaaa8.mp3",
+   "seconds": 3.26
   },
-  "They read multiple order records one by one on HOST-1.": {
-   "file": "c7b7477c7e39.mp3",
-   "seconds": 4.52
+  "They read customer order records one by one.": {
+   "file": "7b83a9777876.mp3",
+   "seconds": 3.41
   },
   "From 1,542 lines to one story. Now, here is what to do.": {
    "file": "64f384f9c2cc.mp3",
