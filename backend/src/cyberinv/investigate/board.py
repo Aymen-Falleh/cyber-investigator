@@ -130,6 +130,17 @@ class Board:
         """Links and blame are never the model's to write, also outside of claims."""
         return bool(LINK.search(text) or BLAME.search(text))
 
+    @staticmethod
+    def unsafe(text: str) -> str | None:
+        """Why a general statement must not be shown, whether it is true or not."""
+        if LINK.search(text):
+            return "contains a link"
+        if BLAME.search(text) and re.search(r"\b(?:you|your|this attack|this case)\b", text, re.I):
+            return "names a culprit"
+        if RUNS.search(text):
+            return "tells to run something"
+        return None
+
     @classmethod
     def assumes(cls, question: str) -> bool:
         """An open question must not treat as settled what the log never showed."""

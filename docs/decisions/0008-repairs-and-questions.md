@@ -8,7 +8,7 @@ query parameters.
 - **Repairs are written by hand** for the ten weaknesses our own rules can find: steps, code before and
   after, a way to check, and one quoted sentence with its page. Code picks them, not a model. A test
   fails when a rule names a weakness that has no repair.
-- **Questions follow the rules of the report.** Every sentence names its proof, code checks it, and a
+- **Questions follow the rules of the report** (general knowledge since changed, see [decision 11](0011-general-knowledge.md))**.** Every sentence names its proof, code checks it, and a
   second model reads each sentence about the log next to that proof. What fails is left out.
 - **A web log never gets more than "probably".** It shows requests and answers, not what happened inside.
 - **Real names come back for the reader only.** Models see `HOST-1`; the page shows the real name.

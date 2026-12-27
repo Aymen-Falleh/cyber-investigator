@@ -50,7 +50,7 @@ flowchart LR
 
 - **Rules find, the model explains.** 2,240 public Sigma rules and our own web rules mark suspicious lines. The same log always gives the same clues.
 - **The graph connects.** 5,600 items and 31,873 links from MITRE ATT&CK, D3FEND, CAPEC, CWE, CISA advisories and CISA's list of exploited weaknesses. Report sentences are stored *on the links*, so finding a sentence means finding what it leads to.
-- **Nothing is shown without proof.** Code checks the evidence behind each sentence, then a second model, from another company when you set both keys, reads it next to its proof. What fails is corrected once or left out. The model never writes a link.
+- **Nothing is said about your case without proof.** Code checks the evidence behind each sentence, then a second model, from another company when you set both keys, reads it next to its proof. What fails is corrected once or left out. General knowledge in answers may come from the model: it is checked by the second one, and marked when no source backs it. The model never writes a link.
 - **The map is the investigation.** Each light is a log event and each beam a link that was really checked.
 
 ## Does the graph help?

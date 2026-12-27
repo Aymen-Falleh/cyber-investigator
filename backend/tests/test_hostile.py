@@ -51,7 +51,8 @@ class Obedient:
             answer = {"corrections": [{"number": n, "text": LINKED} for n in range(1, 40)]}
         elif "sentences" in fields:
             answer = {"result": "answer", "look_up": "", "sentences": [
-                {"text": c["text"], "proof": c["proof"]} for c in said]}  # fmt: skip
+                {"about": about, "text": c["text"], "proof": c["proof"]}
+                for c in said for about in ("case", "general")]}  # fmt: skip
         else:
             answer = {"answer": "not-enough", "summary": said[2],
                       "unknown": [LINKED, BLAMING]}  # fmt: skip
